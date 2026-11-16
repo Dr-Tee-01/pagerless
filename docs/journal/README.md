@@ -1,0 +1,68 @@
+# Build Journal
+
+One entry per roadmap step, numbered in the order we did them. Each entry is a complete record: you should be able to rebuild that step from the entry alone.
+
+## Entries
+
+| # | Date | Step | Summary |
+|---|---|---|---|
+| [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
+| [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+
+---
+
+## Entry template
+
+Copy this for every new entry: `NNN-short-name.md`
+
+```markdown
+# NNN — <Step name>
+
+**Date:** YYYY-MM-DD · **Roadmap step:** X.Y · **Time spent:** ~Nh
+
+## 🎯 Goal
+What this step is trying to achieve, in one or two sentences.
+
+## 🧠 Concepts learned
+- **Concept** — one-line summary → [full explainer](../concepts/NN-concept.md)
+
+## 🛠 What we built
+| File | What it does |
+|---|---|
+| `path/to/file` | ... |
+
+## ⌨️ Commands run (in order)
+```bash
+command --flag   # what it does and why
+```
+
+## 👀 What we observed
+Output, screenshots, numbers. What "working" looked like.
+
+## 💥 What broke and how we fixed it
+| Problem | Cause | Fix |
+|---|---|---|
+| ... | ... | ... |
+(Also copied to TROUBLESHOOTING.md)
+
+## 🤔 Decisions made
+- Chose X over Y because ... → [ADR-NNNN](../decisions/NNNN-name.md)
+
+## ✅ Check your understanding
+1. Question?
+2. Question?
+3. Question?
+<details><summary>Answers</summary>
+
+1. ...
+</details>
+
+## 💼 Interview talking points
+- "I ..."
+
+## ❓ Open questions / revisit later
+-
+
+## ⏭ Next step
+X.Y — ...
+```

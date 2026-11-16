@@ -1,0 +1,31 @@
+# Architecture Decision Records (ADRs)
+
+An **ADR** is a short note recording *one* important decision: the situation, the options, what we chose, and the trade-offs. Real engineering teams use them so that six months later nobody asks "why on earth did we do this?" — and in interviews they let you explain your reasoning, not just your code.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-local-kind-cluster.md) | Run Kubernetes locally with kind (not cloud) | Accepted |
+| [0002](0002-container-runtime.md) | Use OrbStack as the container runtime (Colima as fallback) | Accepted |
+| [0003](0003-swappable-llm-provider.md) | Put the LLM behind a swappable interface | Accepted |
+| [0004](0004-mvp-before-kafka.md) | Build the diagnose-only MVP before adding Kafka | Accepted |
+
+## Template
+
+```markdown
+# NNNN — <Decision title>
+
+**Date:** YYYY-MM-DD · **Status:** Proposed | Accepted | Superseded by NNNN
+
+## Context
+What situation forced a decision?
+
+## Options considered
+| Option | Pros | Cons |
+|---|---|---|
+
+## Decision
+What we chose.
+
+## Consequences
+What gets easier, what gets harder, what we must watch out for.
+```

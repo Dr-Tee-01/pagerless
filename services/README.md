@@ -1,0 +1,11 @@
+# services/ — ShopVerse, the app we break
+
+The e-commerce microservices that Pagerless watches and repairs. One folder per service, each with its own code, Dockerfile and tests.
+
+| Service | Phase | Uses |
+|---|---|---|
+| `gateway` | 1.3 | Redis (rate limiting) |
+| `catalog` | 1.1 | MongoDB |
+| `cart` | 1.2 | Redis |
+| `payment`, `orders`, `notifier` | 5.2 | Kafka |
+| `loadgen` | 1.6 | Locust (fake shoppers) |

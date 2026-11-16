@@ -1,0 +1,44 @@
+# Concepts
+
+Plain-English explainers, written the first time each concept comes up while building. Each one follows the same shape: **what it is → analogy → how it works → how Pagerless uses it → code/commands → common mistakes → interview questions**.
+
+## Written so far
+
+| # | Concept | Introduced in step |
+|---|---|---|
+| [01](01-sre-basics.md) | SRE basics: incidents, SLOs, MTTD/MTTR, postmortems | Kickoff |
+| [02](02-toolchain-and-containers.md) | The toolchain, and containers vs virtual machines | 0.1 |
+
+## Coming up (in roadmap order)
+
+| Phase | Concepts |
+|---|---|
+| 0 | Containers vs VMs · Docker images & layers · Kubernetes architecture · Pods, Deployments, Services |
+| 1 | MongoDB data modelling & indexes · Redis data structures & TTL · Rate limiting (token bucket) · ConfigMaps/Secrets · Probes · StatefulSets |
+| 2 | RED & USE metrics · Prometheus & PromQL · Structured logging & Loki · Distributed tracing & OpenTelemetry · Helm |
+| 3 | Chaos engineering · CRDs & operators · Rollouts & rollbacks |
+| 4 | LLM tool calling · Structured output · Agent loops · Kubernetes RBAC · Evals |
+| 5 | Kafka: topics, partitions, offsets, consumer groups · Event-driven design · Idempotency · Delivery guarantees |
+| 6 | Time-series anomaly detection · Isolation Forest · Precision/recall · Log template mining · Alert correlation |
+| 7 | Embeddings & vector search · RAG · Server-Sent Events · Redis pub/sub |
+| 8 | Least privilege · Distributed locks · Closed-loop remediation · Blameless postmortems |
+| 9 | Benchmark design · Ablation studies |
+| 10 | Helm charts · CI/CD with GitHub Actions · MCP |
+
+---
+
+## Concept template
+
+```markdown
+# NN — <Concept>
+
+## In one sentence
+## Analogy
+## How it works
+## How Pagerless uses it
+## Code / commands
+## Common mistakes
+## Interview questions
+<details><summary>Answers</summary></details>
+## Go deeper (optional links)
+```
