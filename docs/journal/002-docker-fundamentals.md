@@ -87,6 +87,20 @@ After killing our container, `localhost:8080` **still returned HTTP 200**. `lsof
 - The mysterious `GET /api/status 404` lines in our container's logs were **orderbook's web page polling its backend** and reaching our container by mistake.
 - **Decision:** Pagerless services use host ports **8000–8004** (checked free), never 8080.
 
+### 🧑‍💻 Your turn: `/info` and two versions side by side
+Added `GET /info` → `{"version": os.getenv("APP_VERSION", "dev")}` plus 2 tests (**5 passed**), built `pagerless/hello:0.2`, ran both versions at once:
+```bash
+docker run -d --name hello-v1 -p 8001:8000 pagerless/hello:0.1
+docker run -d --name hello-v2 -p 8002:8000 -e APP_VERSION=0.2 pagerless/hello:0.2
+curl localhost:8001/info   # {"detail":"Not Found"}  ← images never change after they're built
+curl localhost:8002/info   # {"version":"0.2"}
+```
+- Both containers listen on 8000 *inside* (separate network namespaces) but need different ports on the Mac.
+- **Cache surprise:** this build reran `COPY pyproject.toml uv.lock` and `uv sync` (2.4 s), although we only touched code. The reason: **`uv.lock` had changed** from the httpx → httpx2 swap. Docker compares file **contents**, not meaning: httpx2 is a dev dependency that isn't even installed (`--no-dev`), but the changed file still invalidates the layer and every later step in that stage.
+- Build context was only **157 kB** thanks to `.dockerignore` (no `.venv/`).
+- Build output extras: `docker/dockerfile:1` = the Dockerfile parser version; *attestation manifest* = build provenance record; *manifest list* = multi-architecture index.
+- Committed on the branch: `6ac05d8`.
+
 ## 💥 What broke and how we fixed it
 | Problem | Cause | Fix |
 |---|---|---|
