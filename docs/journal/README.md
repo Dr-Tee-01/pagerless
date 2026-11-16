@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [002](002-docker-fundamentals.md) | 2026-11-16 | 0.2 Docker | hello FastAPI service; multi-stage non-root image; build cache 6 min → 5 s; 4 failure experiments; port 8080 clash with orderbook |
 
 ---
 

@@ -28,7 +28,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **0.1 Toolchain** → [journal](journal/001-toolchain.md) | What each tool is for; containers vs VMs | Install kind, helm, k9s, uv, Python 3.12; project folder + git repo | `kind`, `helm`, `uv` all print versions |
-| ⬜ | **0.2 Docker fundamentals** | Images, layers, containers, multi-stage builds, registries | A "hello" FastAPI service in a container | `curl localhost:8000/health` works from a container |
+| ✅ | **0.2 Docker fundamentals** → [journal](journal/002-docker-fundamentals.md) | Images, layers, containers, multi-stage builds, registries | A "hello" FastAPI service in a container | `curl localhost:8000/health` works from a container |
 | ⬜ | **0.3 Kubernetes fundamentals** | Cluster, node, pod, deployment, service, namespace, kubectl | A 3-node kind cluster; deploy the hello service | You can kill a pod and watch Kubernetes recreate it |
 
 ## Phase 1 — ShopVerse: the app we'll break *(weeks 2–3)* → **M1**

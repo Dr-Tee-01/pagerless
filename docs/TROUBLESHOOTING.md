@@ -8,6 +8,22 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-16 | 0.1 | `fatal: not a git repository (or any of the parent directories): .git` | (1) The terminal was in `~`, not the project folder. (2) After moving the project to `~/Desktop/projects/pagerless`, the hidden `.git` folder wasn't copied | `cd ~/Desktop/projects/pagerless` then `git init -b main`. Check with `git rev-parse --show-toplevel`, which prints the repo root if you're inside one |
 | 2026-11-16 | 0.1 | uv: `warning: ~/.local/bin is not on your PATH` | uv can install Python launchers there, but the shell doesn't search that folder | Harmless if you always use `uv run`. Otherwise run `uv python update-shell` and open a new terminal |
 
+| 2026-11-16 | 0.1 | Commit author shows `you@Your-Mac.local` + "configured automatically" warning | git identity never set | `git config --global user.name "…"`, `git config --global user.email "…"`, then `git commit --amend --reset-author --no-edit` (only if not pushed) |
+| 2026-11-16 | 0.2 | pytest: `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead` | Starlette is moving its TestClient to `httpx2` | Harmless for now. To fix: `uv remove --dev httpx && uv add --dev httpx2` |
+| 2026-11-16 | 0.2 | `curl` right after `docker run` returns an empty body | App still starting; port forwarding accepted the connection first | Poll `/health` until 200 before using the container |
+| 2026-11-16 | 0.2 | `Bind for :::8080 failed: port is already allocated` | Another container already published that host port | Use a different host port (`-p 8001:8000`) or remove the other container |
+| 2026-11-16 | 0.2 | curl → `HTTP 000`, exit code 52 (empty reply) although `-p` is set | App bound to `127.0.0.1` inside the container | Bind to `0.0.0.0` (`uvicorn --host 0.0.0.0`) |
+| 2026-11-16 | 0.2 | `localhost:8080` answers even with no container running; odd requests (`GET /api/status`) in container logs | **orderbook** app listens on `127.0.0.1:8080`. Docker bound `0.0.0.0:8080`, so both coexisted silently | `lsof -nP -iTCP:8080 -sTCP:LISTEN` to find the owner. Pagerless uses ports **8000–8004** |
+| 2026-11-16 | 0.2 | `uv`: `error: No pyproject.toml found in current directory or any parent directory` | Ran from the repo root; each service's `pyproject.toml` lives in `services/<name>/`, and uv only searches the current folder and *upwards* | `cd services/hello` first, or `uv --directory services/hello <command>` |
+| 2026-11-16 | 0.2 | `uv run pytest` → `error: Failed to spawn: pytest … No such file or directory (os error 2)` | Ran from the repo root: no `pyproject.toml` found, so `uv run` used **no project environment**, and pytest only exists in `services/hello/.venv` | `cd services/hello` (prompt should say `hello %`), then `uv run pytest -q` |
+
+## General debugging checklist (Docker)
+1. `docker ps -a`: is it running? What's the status/exit code?
+2. `docker logs <name>`: what did the app print?
+3. `docker inspect <name> --format '{{.State.ExitCode}} {{.State.OOMKilled}}'`: why did it stop? (137 = SIGKILL, 1 = app error)
+4. `docker exec -it <name> sh`: look around inside.
+5. Port problems? `docker ps` (PORTS column) + `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
+
 ## General debugging checklist (Kubernetes)
 1. `kubectl get pods -A`: anything not `Running`/`Ready`?
 2. `kubectl describe pod <name> -n <ns>`: read the **Events** section at the bottom.

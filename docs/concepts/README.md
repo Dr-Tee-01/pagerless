@@ -8,6 +8,8 @@ Plain-English explainers, written the first time each concept comes up while bui
 |---|---|---|
 | [01](01-sre-basics.md) | SRE basics: incidents, SLOs, MTTD/MTTR, postmortems | Kickoff |
 | [02](02-toolchain-and-containers.md) | The toolchain, and containers vs virtual machines | 0.1 |
+| [03](03-git-basics.md) | Git basics: repos, staging, commits, branches, amend | 0.1 |
+| [04](04-docker-images-and-dockerfiles.md) | Docker: images, layers, build cache, multi-stage, ports, env vars, non-root | 0.2 |
 
 ## Coming up (in roadmap order)
 

@@ -4,6 +4,7 @@ The e-commerce microservices that Pagerless watches and repairs. One folder per 
 
 | Service | Phase | Uses |
 |---|---|---|
+| `hello` | 0.2 | Nothing: the learning service for Docker and Kubernetes basics |
 | `gateway` | 1.3 | Redis (rate limiting) |
 | `catalog` | 1.1 | MongoDB |
 | `cart` | 1.2 | Redis |

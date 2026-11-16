@@ -11,7 +11,10 @@ This is a **learning project**. The user is building Pagerless (an autonomous AI
 
 ## How every step runs
 1. **Explain first.** Before writing code for a new concept, explain it in plain language with an analogy, and say why Pagerless needs it. Keep it short; the depth goes in `docs/concepts/`.
-2. **Build in small increments.** Small, runnable pieces. Explain each file and each non-obvious line. Give the user a small **"your turn"** piece to write themselves when it's a good learning moment (they can say "you write it" to skip).
+2. **Build in small increments.** Small, runnable pieces. Explain each file and each non-obvious line. For **"your turn"** pieces, give the user **ready-to-paste code**, never hints to write it themselves (user preference, 2026-11-16):
+   - **Editing an existing file:** give **only the snippet to add or change**, never the whole file rewritten. Say exactly where it goes, e.g. "at the bottom of the file", "right after the `health()` function", or "replace the line `X` with:". For a change inside existing code, show the old line(s) and the new line(s).
+   - **New file:** give the full contents.
+   - Always give the exact commands and which folder to run them from.
 3. **Run it and look at the output together.** Explain what the output means.
 4. **Break it on purpose** when useful (kill the pod, stop Redis…) so the user sees the failure mode.
 5. **Update the docs before calling a step done:**
