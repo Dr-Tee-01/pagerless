@@ -47,7 +47,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **2.1 Metrics** → [journal](journal/010-metrics.md) | RED/USE metrics, Prometheus pull model, PromQL, Helm | Metrics in every service; kube-prometheus-stack; Grafana dashboard | Dashboard shows RPS, error rate, p95 latency per service |
-| ⬜ | **2.2 Logs** | Structured (JSON) logging, log levels, Loki labels | JSON logs everywhere; Loki + log queries in Grafana | Find all errors for one service in the last 5 min |
+| ✅ | **2.2 Logs** → [journal](journal/011-logs.md) | Structured (JSON) logging, log levels, Loki labels | JSON logs everywhere; Loki + log queries in Grafana | Find all errors for one service in the last 5 min |
 | ⬜ | **2.3 Traces** | Distributed tracing, spans, context propagation, OpenTelemetry | OTel in every service; Tempo | One request visible as a trace across gateway → catalog → MongoDB |
 
 ## Phase 3 — Breaking things on purpose *(week 5)*

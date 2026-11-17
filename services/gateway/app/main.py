@@ -22,18 +22,16 @@ Ops endpoints: /health (liveness), /ready (readiness), /status (dependency overv
 
 import logging
 import re
-import time
-import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
-from app import metrics
+from app import logs, metrics
 from app.ratelimit import Decision, RateLimiter
 from app.upstreams import Upstreams, UpstreamTimeout, UpstreamUnreachable
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logs.setup("gateway")  # JSON logs with request ids (step 2.2)
 log = logging.getLogger("gateway")
 
 USER_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -51,6 +49,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="gateway", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
+logs.install(app)     # request id + JSON access log for every request (step 2.2; replaces step 1.3's version)
 
 
 # ── plumbing ────────────────────────────────────────────────────────────────
@@ -63,28 +62,16 @@ def get_limiter(request: Request) -> RateLimiter:
     return request.app.state.limiter
 
 
-@app.middleware("http")
-async def request_id_and_access_log(request: Request, call_next):
-    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
-    request.state.request_id = request_id
-    started = time.perf_counter()
-    response = await call_next(request)
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    response.headers["X-Request-ID"] = request_id
-    if request.url.path.startswith("/api"):
-        log.info("rid=%s %s %s -> %s in %.1f ms", request_id, request.method, request.url.path, response.status_code, elapsed_ms)
-    return response
-
-
 @app.exception_handler(UpstreamUnreachable)
 async def upstream_unreachable(request: Request, exc: UpstreamUnreachable) -> JSONResponse:
-    log.error("rid=%s %s", request.state.request_id, exc)
+    # request_id is added to the log line automatically (logs.py)
+    log.error("upstream unreachable", extra={"upstream": exc.service, "outcome": "unreachable", "error": str(exc)})
     return JSONResponse(status_code=502, content={"detail": f"{exc.service} unreachable"})
 
 
 @app.exception_handler(UpstreamTimeout)
 async def upstream_timeout(request: Request, exc: UpstreamTimeout) -> JSONResponse:
-    log.error("rid=%s %s", request.state.request_id, exc)
+    log.error("upstream timed out", extra={"upstream": exc.service, "outcome": "timeout"})
     return JSONResponse(status_code=504, content={"detail": f"{exc.service} timed out"})
 
 

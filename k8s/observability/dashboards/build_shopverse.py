@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 DS = {"type": "prometheus", "uid": "prometheus"}
+LOKI = {"type": "loki", "uid": "loki"}  # step 2.2
 SHOP = 'namespace="shop"'
 APPS = 'app=~"gateway|cart|catalog"'
 
@@ -41,6 +42,16 @@ def ts(title, targets, unit, x, y, w=12, h=8, description="", stack=False):
             "stacking": {"mode": "normal" if stack else "none", "group": "A"}}}, "overrides": []},
         "options": {"legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
                     "tooltip": {"mode": "multi", "sort": "desc"}},
+    }
+
+
+def logs_panel(title, expr, x, y, w=12, h=10, description=""):
+    return {
+        "type": "logs", "title": title, "description": description, "datasource": LOKI,
+        "gridPos": {"x": x, "y": y, "w": w, "h": h},
+        "targets": [{"refId": "A", "expr": expr, "queryType": "range"}],
+        "options": {"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending",
+                    "enableLogDetails": True, "dedupStrategy": "none", "prettifyLogMessage": False},
     }
 
 
@@ -103,6 +114,17 @@ panels = [
        "percent", 8, 32, w=8, description="High = the pod hit its CPU limit and was paused (step 1.6's bottleneck signal)."),
     ts("Memory working set", [(f'sum by (pod) (container_memory_working_set_bytes{{{SHOP},container!="",container!="POD"}})',
                               "{{pod}}")], "bytes", 16, 32, w=8, description="What counts towards the memory limit (OOMKilled above it)."),
+
+    row("Logs (Loki): what exactly happened", 40),
+    {**ts("Log lines per minute by app and level",
+          [('sum by (app, level) (count_over_time({namespace="shop", app=~"gateway|cart|catalog"}[1m]))', "{{app}} {{level}}")],
+          "none", 0, 41, w=8, stack=True, description="A metric computed from logs: a burst of ERROR lines stands out."),
+       "datasource": LOKI},
+    logs_panel("Errors in the shop (newest first)", '{namespace="shop", level="ERROR"}', 8, 41, w=16,
+               description="Every ERROR line from catalog, cart and gateway. Expand a line to see all its fields."),
+    logs_panel("One request's journey: paste a request id in the box at the top",
+               '{namespace="shop"} |= "$request_id"', 0, 51, w=24, h=8,
+               description="Every line, from every service, that carries this request id (X-Request-ID response header)."),
 ]
 
 dashboard = {
@@ -110,6 +132,11 @@ dashboard = {
     "timezone": "browser", "refresh": "10s", "schemaVersion": 39,
     "time": {"from": "now-30m", "to": "now"},
     "panels": panels,
+    # A text box at the top of the dashboard; the "journey" panel searches the logs for its value.
+    "templating": {"list": [{
+        "type": "textbox", "name": "request_id", "label": "Request ID",
+        "query": "paste-a-request-id", "current": {"text": "paste-a-request-id", "value": "paste-a-request-id"},
+    }]},
 }
 
 out = Path(__file__).with_name("shopverse.json")

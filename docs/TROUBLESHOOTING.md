@@ -65,6 +65,13 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 2.1 | Prometheus targets permanently down (etcd, scheduler, controller-manager, kube-proxy) on kind | Bound to localhost inside kind | Disabled in `k8s/observability/values.yaml` |
 | 2026-11-17 | 2.1 | Our pods missing from Prometheus targets | PodMonitor selector/port name mismatch, or `METRICS_PORT` unset | Port must be named `metrics`, pods labelled `app`; check `curl localhost:8009/api/v1/targets` |
 | 2026-11-17 | 2.1 | Leak check reports `❌  leaked` with a blank secret name | zsh doesn't word-split `$pair`, so values were empty and `grep -F ""` matches everything | Use `./scripts/check-secrets.sh` (bash, refuses empty values) |
+| 2026-11-17 | 2.2 | `The Job "seed" is invalid: spec.template: Invalid value` on apply | Job templates are immutable (the image changed) | `kubectl -n shop delete job seed` then apply (k8s-up.sh does this) |
+| 2026-11-17 | 2.2 | `Error: failed to update the following repositories` | Chart repo unreachable for a moment | Retry; k8s-up.sh now continues with the cached index |
+| 2026-11-17 | 2.2 | New code not running after a rebuild with the same tag | Nodes already have that tag; k8s-up.sh checks images by name | Never reuse tags: bump the version for every code change |
+| 2026-11-17 | 2.2 | LogQL filter like `{…, logger!="access"}` has no effect | `logger` is a JSON field, not a Loki label | `{…} \| json \| logger != "access"` |
+| 2026-11-17 | 2.2 | Grouping errors by `msg` gives one group per request | Variables embedded in the message | Constant `msg`, details in `extra={…}` fields |
+| 2026-11-17 | 2.2 | `Error -2 connecting to redis:6379. Name or service not known` | Headless Service with 0 pods: no DNS record | Bring Redis back (`kubectl -n shop scale statefulset/redis --replicas=1`) |
+| 2026-11-17 | 2.2 | No logs in Loki for a pod | Namespace not in Alloy's list, or Alloy can't read logs | `kubectl -n observability logs deploy/alloy`; check `alloy-values.yaml` namespaces |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

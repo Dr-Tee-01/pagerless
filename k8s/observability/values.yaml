@@ -54,6 +54,12 @@ grafana:
     dashboards:
       enabled: true
       searchNamespace: ALL       # load any ConfigMap labelled grafana_dashboard=1 as a dashboard
+  additionalDataSources:         # step 2.2: logs
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki.observability.svc.cluster.local:3100
+      access: proxy
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 384Mi}

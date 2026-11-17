@@ -1,0 +1,51 @@
+# Loki: the log database (step 2.2). Chart grafana/loki, pinned 7.6.0.
+#   helm upgrade --install loki grafana/loki --version 7.6.0 -n observability -f k8s/observability/loki-values.yaml
+#
+# The chart defaults to "SimpleScalable" (separate read/write/backend pods + object storage like S3).
+# On a laptop we run ONE process ("SingleBinary") storing to its own small disk, and switch off
+# everything a single local instance doesn't need (caches, canary, test, internal gateway, MinIO).
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false            # single tenant: no X-Scope-OrgID header needed
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: 48h        # keep 2 days of logs (same as Prometheus)
+    volume_enabled: true         # lets Grafana show "log volume" bars
+  compactor:
+    retention_enabled: true      # actually delete logs older than retention_period
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: standard
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+# Not used in SingleBinary mode
+read: {replicas: 0}
+write: {replicas: 0}
+backend: {replicas: 0}
+
+chunksCache: {enabled: false}    # memcached caches: big memory, not needed locally
+resultsCache: {enabled: false}
+lokiCanary: {enabled: false}     # synthetic-log checker
+test: {enabled: false}
+gateway: {enabled: false}        # nginx in front of Loki; Alloy and Grafana talk to Loki directly
+minio: {enabled: false}          # bundled S3 server; we use the filesystem

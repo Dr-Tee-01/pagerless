@@ -82,7 +82,7 @@ class RateLimiter:
         except RedisError as exc:
             # FAIL-OPEN: if the limiter itself is broken, let traffic through rather than
             # taking the whole shop down. (ADR-0008 explains the trade-off.)
-            log.warning("rate limiter unavailable, allowing request (fail-open): %s", exc)
+            log.warning("rate limiter unavailable, allowing request (fail-open)", extra={"error": f"{type(exc).__name__}: {exc}"})
             DECISIONS.labels("fail_open").inc()
             return Decision(allowed=True, limit=self.capacity, remaining=None)
         DECISIONS.labels("allowed" if int(allowed) else "limited").inc()

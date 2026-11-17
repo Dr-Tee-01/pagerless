@@ -20,9 +20,10 @@ from fastapi.responses import JSONResponse
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
-from app import db, metrics
+from app import db, logs, metrics
 from app.models import Product, ProductIn, ProductUpdate
 
+logs.setup("catalog")  # JSON logs with request ids (step 2.2)
 log = logging.getLogger("catalog")
 
 
@@ -36,19 +37,20 @@ async def lifespan(app: FastAPI):
     except PyMongoError as exc:
         # Don't crash if the DB isn't up yet: /ready will report it, and Kubernetes
         # won't send traffic until it recovers. (Crashing would just cause restart loops.)
-        log.warning("could not create indexes at startup: %s", exc)
+        log.warning("could not create indexes at startup", extra={"error": f"{type(exc).__name__}: {exc}"})
     yield
     await db.disconnect()
 
 
 app = FastAPI(title="catalog", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
+logs.install(app)     # request id + JSON access log for every request (step 2.2)
 
 
 @app.exception_handler(PyMongoError)
 async def database_error(request: Request, exc: PyMongoError) -> JSONResponse:
     # Any database failure becomes a clear "503 Service Unavailable" instead of a crash (500).
-    log.error("database error on %s %s: %s", request.method, request.url.path, exc)
+    log.error("database error", extra={"method": request.method, "path": request.url.path, "error": f"{type(exc).__name__}: {exc}"})
     metrics.DEPENDENCY_ERRORS.labels("mongo", type(exc).__name__).inc()
     return JSONResponse(status_code=503, content={"detail": "database unavailable"})
 

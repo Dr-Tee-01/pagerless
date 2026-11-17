@@ -345,8 +345,25 @@ count(http_requests_total)                                                      
 ```
 From the terminal: `curl -s 'localhost:8009/api/v1/query' --data-urlencode 'query=<PromQL>'`
 
-## LogQL (Loki queries)
-*(added in step 2.2)*
+## LogQL (step 2.2): Grafana → Explore → Loki, or the ShopVerse dashboard's Logs row
+```logql
+{namespace="shop", app="cart"}                                   # all cart logs (a label selector is required)
+{namespace="shop", level="ERROR"}                                # all errors (labels: namespace, pod, container, app, level)
+{namespace="shop"} |= "8a1c17a2be6247b9"                         # one request's journey (search TEXT, never a label)
+{app="gateway"} | json | status >= 500                           # parse JSON, filter a field
+{app="gateway"} | json | duration_ms > 100 | line_format "{{.route}} {{.duration_ms}}ms"
+{namespace="shop", level="ERROR"} | json | logger != "access"    # fields need | json (logger is NOT a label)
+sum by (app) (count_over_time({namespace="shop", level="ERROR"}[5m]))                     # errors per app
+sum by (app, msg) (count_over_time({namespace="shop", level="ERROR"} | json | logger != "access" [5m]))  # error types
+```
+From the terminal (anonymous, through Grafana's datasource proxy):
+```bash
+curl -s -G 'http://localhost:8008/api/datasources/proxy/uid/loki/loki/api/v1/query_range' \
+  --data-urlencode 'query={app="cart", level="ERROR"}' --data-urlencode "start=$(( ($(date +%s)-300) * 1000000000 ))"
+curl -s 'http://localhost:8008/api/datasources/proxy/uid/loki/loki/api/v1/label/app/values'
+kubectl -n observability logs deploy/alloy --tail=50      # is the collector healthy?
+```
+Every response has an `X-Request-ID` header: paste it into the dashboard's Request ID box.
 
 ## Python / uv (step 0.1)
 ```bash

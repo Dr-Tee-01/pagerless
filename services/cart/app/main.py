@@ -19,10 +19,11 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app import metrics, store
+from app import logs, metrics, store
 from app.catalog_client import Catalog, CatalogUnavailable
 from app.models import AddItem, Cart, CartItem, SetQuantity
 
+logs.setup("cart")  # JSON logs with request ids (step 2.2)
 log = logging.getLogger("cart")
 
 CartId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="cart", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
+logs.install(app)     # request id + JSON access log for every request (step 2.2)
 
 
 def get_catalog(request: Request) -> Catalog:
@@ -49,14 +51,14 @@ def get_catalog(request: Request) -> Catalog:
 
 @app.exception_handler(RedisError)
 async def redis_error(request: Request, exc: RedisError) -> JSONResponse:
-    log.error("redis error on %s %s: %s", request.method, request.url.path, exc)
+    log.error("redis error", extra={"method": request.method, "path": request.url.path, "error": f"{type(exc).__name__}: {exc}"})
     metrics.DEPENDENCY_ERRORS.labels("redis", type(exc).__name__).inc()
     return JSONResponse(status_code=503, content={"detail": "cart storage unavailable"})
 
 
 @app.exception_handler(CatalogUnavailable)
 async def catalog_error(request: Request, exc: CatalogUnavailable) -> JSONResponse:
-    log.error("catalog unavailable on %s %s: %s", request.method, request.url.path, exc)
+    log.error("catalog unavailable", extra={"method": request.method, "path": request.url.path, "error": str(exc)})
     metrics.DEPENDENCY_ERRORS.labels("catalog", str(exc).split(":")[0]).inc()
     return JSONResponse(status_code=503, content={"detail": "catalog unavailable"})
 

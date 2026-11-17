@@ -30,7 +30,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: cart
-          image: pagerless/cart:0.2
+          image: pagerless/cart:0.5
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000

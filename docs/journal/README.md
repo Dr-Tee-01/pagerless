@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [011](011-logs.md) | 2026-11-17 | 2.2 Logs | JSON logs + request IDs across services; Loki + Alloy via Helm; follow one request in one query; errors grouped by constant messages; Job immutability + tag-reuse lessons |
 | [010](010-metrics.md) | 2026-11-17 | 2.1 Metrics | RED metrics in every service; kube-prometheus-stack via Helm; ShopVerse dashboard as code (fixed 2 dashboard bugs); 3 incidents with distinct metric fingerprints; proved readiness only steers NEW connections |
 | [009](009-load-generator.md) | 2026-11-17 | 1.6 Load generator | Locust shoppers + fast-forwarded daily curve in-cluster (6,308 req/day, 0 failures); capacity ~1,150 rps, gateway CPU is the bottleneck; pod crashes under load cost 0 failures, both gateways 3%. **Phase 1 done, M1 ✅** |
 | [008](008-shop-on-kubernetes.md) | 2026-11-17 | 1.5 Kubernetes | whole shop on kind: StatefulSets + PVCs, Secrets (DBs now need passwords), ConfigMap, seed Job, hardened pods, NodePort → :8007; drain → 40 s outage (local disk); rebuild script, from nothing in 64 s |

@@ -7,7 +7,7 @@
 #   3. load every image into the worker nodes                    (public ones via a single-platform archive)
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
 #   5. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
-#   6. Prometheus + Grafana (Helm), our PodMonitor + dashboard,   k8s/observability
+#   6. Prometheus + Grafana, Loki + Alloy (Helm), PodMonitor + dashboard   k8s/observability
 #      then the fake shoppers                                    kubectl apply -k k8s/loadgen
 #
 # Usage:  ./scripts/k8s-up.sh            then open http://localhost:8007/status
@@ -17,6 +17,8 @@ cd "$(dirname "$0")/.."
 CLUSTER=pagerless
 WORKERS=pagerless-worker,pagerless-worker2
 KPS_VERSION=93.3.1   # kube-prometheus-stack chart, pinned (step 2.1)
+LOKI_VERSION=7.6.0   # grafana/loki chart, pinned (step 2.2)
+ALLOY_VERSION=1.16.0 # grafana/alloy chart, pinned (step 2.2)
 PLATFORM="linux/$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -78,6 +80,10 @@ step "4/6 secrets"
 ./scripts/k8s-secrets.sh
 
 step "5/6 apply the shop"
+# A Job's pod template can't be changed after creation ("The Job \"seed\" is invalid: spec.template"),
+# so a new catalog image would make `apply` fail (journal 011). The seed is idempotent (--if-empty):
+# delete the old Job and let apply create a fresh one.
+kubectl -n shop delete job seed --ignore-not-found
 kubectl apply -k k8s/shop
 kubectl -n shop rollout status statefulset/mongo --timeout=300s
 kubectl -n shop rollout status statefulset/redis --timeout=180s
@@ -88,9 +94,16 @@ done
 
 step "6/6 observability (Prometheus + Grafana) and shoppers"
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
-helm repo update prometheus-community >/dev/null
+helm repo add grafana https://grafana.github.io/helm-charts >/dev/null 2>&1 || true
+# A failed refresh is not fatal: versions are pinned and usually cached (journal 011).
+helm repo update prometheus-community grafana >/dev/null 2>&1 || echo "warning: helm repo update failed; using the cached chart index"
 helm upgrade --install kps prometheus-community/kube-prometheus-stack --version "$KPS_VERSION" \
   --namespace observability --create-namespace -f k8s/observability/values.yaml --wait --timeout 15m
+# Logs (step 2.2): Loki stores and searches them, Alloy collects them from the pods.
+helm upgrade --install loki grafana/loki --version "$LOKI_VERSION" \
+  --namespace observability -f k8s/observability/loki-values.yaml --wait --timeout 10m
+helm upgrade --install alloy grafana/alloy --version "$ALLOY_VERSION" \
+  --namespace observability -f k8s/observability/alloy-values.yaml --wait --timeout 5m
 python3 k8s/observability/dashboards/build_shopverse.py >/dev/null   # regenerate dashboard JSON
 kubectl apply -k k8s/observability                                  # PodMonitor + ShopVerse dashboard
 
