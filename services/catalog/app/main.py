@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
-from app import db, logs, metrics, tracing
+from app import db, logs, metrics, pricing, tracing
 from app.models import Product, ProductIn, ProductUpdate
 
 logs.setup("catalog")  # JSON logs with request ids (step 2.2)
@@ -31,6 +31,7 @@ log = logging.getLogger("catalog")
 async def lifespan(app: FastAPI):
     # Runs once at startup (before the first request) and once at shutdown.
     metrics.start_server_from_env()  # /metrics on METRICS_PORT (Kubernetes only)
+    pricing.load_rules()
     db.connect()
     try:
         await db.ensure_indexes()
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="catalog", lifespan=lifespan)
+pricing.install(app)  # pricing hooks (step 3.3 bad-release builds; see app/pricing.py)
 metrics.install(app)  # RED metrics for every request (step 2.1)
 logs.install(app)     # request id + JSON access log for every request (step 2.2)
 tracing.setup("catalog", app, instrument=("pymongo",))  # traces, incl. MongoDB calls (step 2.3; keep last)
@@ -95,6 +97,7 @@ async def list_products(
     limit: int = Query(default=20, ge=1, le=100),
     skip: int = Query(default=0, ge=0),
 ) -> dict:
+    pricing.apply_rules()
     query: dict = {}
     if category:
         query["category"] = category
@@ -123,6 +126,7 @@ async def list_products(
 
 @app.get("/products/{product_id}")
 async def get_product(product_id: str) -> Product:
+    pricing.apply_rules()
     doc = await db.products().find_one({"_id": parse_id(product_id)})
     if doc is None:
         raise HTTPException(status_code=404, detail="product not found")

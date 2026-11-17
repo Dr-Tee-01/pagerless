@@ -335,6 +335,31 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Rollouts & rollbacks / bad deploys (step 3.3)
+```bash
+kubectl -n shop set image deploy/catalog catalog=pagerless/catalog:0.9.2          # release (creates a new ReplicaSet)
+kubectl -n shop annotate deploy/catalog kubernetes.io/change-cause="release 0.9.2" --overwrite   # AFTER set image
+kubectl -n shop rollout status deploy/catalog --timeout=60s     # wait; exit 1 = stuck (e.g. crash-on-start)
+kubectl -n shop rollout history deploy/catalog                  # REVISION + CHANGE-CAUSE
+kubectl -n shop rollout undo deploy/catalog                     # back one revision (becomes the newest revision)
+kubectl -n shop rollout undo deploy/catalog --to-revision=5     # back to a specific revision
+kubectl -n shop get rs -l app=catalog                           # one ReplicaSet per pod template
+kubectl -n shop get deploy catalog -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}){"\n"}{end}'
+kubectl -n shop logs <pod> --previous                           # why the LAST container died (crash loops)
+kubectl -n shop get pods -l app=catalog -o jsonpath='{range .items[*]}{.metadata.name} {.status.containerStatuses[0].lastState.terminated.reason} {.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}{end}'
+#   OOMKilled 137 = killed by the kernel for passing the memory limit
+docker build --build-arg BUILD_VARIANT=error-spike -t pagerless/catalog:0.9.2 services/catalog   # a bad release (k8s-up.sh does this)
+# Bad releases: 0.9.1 memory-leak · 0.9.2 error-spike · 0.9.3 crash-on-start (good: 0.9)
+```
+Runner (from `chaos/runner`): `uv run python -m runner run bad-deploy-catalog-errors` (also `-crash`, `-leak`); `validate` checks the images are on every worker; `cleanup` rolls back a Deployment left on a bad release.
+
+StatefulSet stuck on a crash-looping pod after you fixed its spec (**forced rollback**):
+```bash
+kubectl -n observability get sts tempo -o jsonpath='{.status.currentRevision} {.status.updateRevision}'   # differ = stuck
+kubectl -n observability delete pod tempo-0                     # recreated from the new revision
+kubectl -n observability scale sts/tempo --replicas=0           # stop it (e.g. to move files on its volume)
+```
+
 ## Chaos Mesh (step 3.1)
 ```bash
 kubectl apply -f chaos/experiments/02-delay-catalog.yaml        # start an experiment

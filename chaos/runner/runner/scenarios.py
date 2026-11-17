@@ -6,7 +6,11 @@ Each Scenario is one exam question for Pagerless:
   - the symptoms we expect (for humans reading the answer key; not given to the agent)
 
 fault_type vocabulary (kept small and stable, so grading can compare exactly):
-  pod_crash | network_latency | network_partition | cpu_saturation
+  pod_crash | network_latency | network_partition | cpu_saturation | bad_deploy
+
+Two kinds of scenario:
+  Scenario   a Chaos Mesh object breaks healthy code from the outside (step 3.2)
+  BadDeploy  a new RELEASE is rolled out that is itself broken; the fix is a rollback (step 3.3)
 """
 
 from dataclasses import dataclass
@@ -51,7 +55,30 @@ class Scenario:
         }
 
 
-SCENARIOS: dict[str, Scenario] = {s.name: s for s in [
+@dataclass(frozen=True)
+class BadDeploy:
+    """A broken release rolled out like a real one (`kubectl set image`), undone with `kubectl rollout undo`.
+
+    The bad images are built by scripts/k8s-up.sh from the SAME code with a BUILD_VARIANT build-arg
+    (services/catalog/app/pricing.py). Their tags are neutral (0.9.1, 0.9.2, 0.9.3) and the change-cause
+    says only "release <tag>": nothing the agent can read names the bug. Only this answer key does.
+    """
+    name: str
+    root_cause_service: str
+    root_cause_component: str
+    description: str
+    deployment: str
+    container: str
+    image: str                   # the bad release
+    good_image: str              # what must be running before we start (the gate checks it)
+    observe_seconds: int
+    expected_symptoms: tuple[str, ...]
+    fault_type: str = "bad_deploy"
+    fault_seconds: int = 0       # it lasts until someone rolls back; the runner does, after observe_seconds
+    chaos_kind: str = "Deployment"
+
+
+SCENARIOS: dict[str, Scenario | BadDeploy] = {s.name: s for s in [
     Scenario(
         name="pod-kill-catalog", fault_type="pod_crash",
         root_cause_service="catalog", root_cause_component="pod: one catalog replica",
@@ -124,4 +151,37 @@ SCENARIOS: dict[str, Scenario] = {s.name: s for s in [
         fault_seconds=90, observe_seconds=90,
         expected_symptoms=("one catalog pod ~100% CPU-throttled", "catalog and gateway p95 up", "no errors"),
     ),
+    BadDeploy(
+        name="bad-deploy-catalog-crash", root_cause_service="catalog",
+        root_cause_component="release: catalog 0.9.3 needs CATALOG_PRICING_SERVICE_URL, which isn't configured",
+        description="Catalog 0.9.3 is rolled out; it exits at startup (missing setting). The rollout stalls.",
+        deployment="catalog", container="catalog",
+        image="pagerless/catalog:0.9.3", good_image="pagerless/catalog:0.9",
+        observe_seconds=120,
+        expected_symptoms=("one new catalog pod in CrashLoopBackOff (KeyError at startup)",
+                           "rollout stuck: old pods keep serving", "little or no customer impact"),
+    ),
+    BadDeploy(
+        name="bad-deploy-catalog-errors", root_cause_service="catalog",
+        root_cause_component="release: catalog 0.9.2 fails ~30% of product reads (unhandled RuntimeError)",
+        description="Catalog 0.9.2 is rolled out; about 30% of product reads raise an exception (HTTP 500).",
+        deployment="catalog", container="catalog",
+        image="pagerless/catalog:0.9.2", good_image="pagerless/catalog:0.9",
+        observe_seconds=120,
+        expected_symptoms=("catalog 500s start right after the rollout", "gateway 502s on product pages",
+                           "error logs 'pricing rule not found for product'", "pods healthy and ready (trap: probes pass)"),
+    ),
+    BadDeploy(
+        name="bad-deploy-catalog-leak", root_cause_service="catalog",
+        root_cause_component="release: catalog 0.9.1 leaks 512 KB per request",
+        description="Catalog 0.9.1 is rolled out; memory grows with every request until the container is OOMKilled.",
+        deployment="catalog", container="catalog",
+        image="pagerless/catalog:0.9.1", good_image="pagerless/catalog:0.9",
+        observe_seconds=240,
+        expected_symptoms=("catalog memory climbs in a straight line after the rollout",
+                           "OOMKilled (exit 137) and restarts", "errors around each restart"),
+    ),
 ]}
+
+CHAOS: dict[str, Scenario] = {n: s for n, s in SCENARIOS.items() if isinstance(s, Scenario)}
+DEPLOYS: dict[str, BadDeploy] = {n: s for n, s in SCENARIOS.items() if isinstance(s, BadDeploy)}

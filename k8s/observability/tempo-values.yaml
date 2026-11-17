@@ -16,9 +16,16 @@ tempo:
           endpoint: "0.0.0.0:4317"
         http:
           endpoint: "0.0.0.0:4318"
+  # Step 3.3 incident: Tempo was OOMKilled (exit 137) in a loop. It keeps the current "block" of traces
+  # in memory (default: up to 30 min / 500 MB) and needs extra memory to finish it into a Parquet file;
+  # memory reached ~300 Mi normally and 509 Mi while completing a block, against a 512 Mi limit.
+  # Smaller, more frequent blocks keep that peak low; 1 Gi gives headroom (journal 015).
+  ingester:
+    max_block_duration: 5m
+    max_block_bytes: 50000000      # 50 MB
   resources:
-    requests: {cpu: 50m, memory: 128Mi}
-    limits: {memory: 512Mi}
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 1Gi}
 
 persistence:
   enabled: true

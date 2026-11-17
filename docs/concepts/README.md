@@ -22,6 +22,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [14](14-traces-opentelemetry-tempo.md) | Traces: spans, traceparent propagation, OpenTelemetry, OTLP, Tempo, TraceQL, sampling, linking signals | 2.3 |
 | [15](15-chaos-engineering.md) | Chaos engineering: Chaos Mesh CRDs, blast radius, namespace fence, failure fingerprints, retry budgets | 3.1 |
 | [16](16-ground-truth-and-scenarios.md) | Ground truth: scenario lifecycle, steady-state gate, jitter, answer-key vocabulary, keeping it secret | 3.2 |
+| [17](17-rollouts-and-rollbacks.md) | Rollouts & rollbacks: revisions = ReplicaSets, rolling-update maths, stuck rollouts, change-cause, OOMKilled, StatefulSet forced rollback | 3.3 |
 
 ## Coming up (in roadmap order)
 
@@ -30,7 +31,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | 0 | Containers vs VMs · Docker images & layers · Kubernetes architecture · Pods, Deployments, Services |
 | 1 | MongoDB data modelling & indexes · Redis data structures & TTL · Rate limiting (token bucket) · ConfigMaps/Secrets · Probes · StatefulSets |
 | 2 | RED & USE metrics · Prometheus & PromQL · Structured logging & Loki · Distributed tracing & OpenTelemetry · Helm |
-| 3 | Chaos engineering · CRDs & operators · Rollouts & rollbacks |
+| 3 | ✅ Chaos engineering · CRDs & operators · Rollouts & rollbacks |
 | 4 | LLM tool calling · Structured output · Agent loops · Kubernetes RBAC · Evals |
 | 5 | Kafka: topics, partitions, offsets, consumer groups · Event-driven design · Idempotency · Delivery guarantees |
 | 6 | Time-series anomaly detection · Isolation Forest · Precision/recall · Log template mining · Alert correlation |

@@ -47,7 +47,7 @@ GATE ─► JITTER ─► RECORD(injecting) ─► INJECT ─► confirm targets
 ```
 
 ### A small, fixed vocabulary
-`fault_type` ∈ {pod_crash, network_latency, network_partition, cpu_saturation} (bad deploys join in 3.3). `root_cause_service` ∈ {gateway, cart, catalog}. A fixed vocabulary makes grading exact: "did the agent name the right type and service?" rather than fuzzy text matching.
+`fault_type` ∈ {pod_crash, network_latency, network_partition, cpu_saturation, bad_deploy} (`bad_deploy` added in 3.3, see [17](17-rollouts-and-rollbacks.md)). `root_cause_service` ∈ {gateway, cart, catalog}. A fixed vocabulary makes grading exact: "did the agent name the right type and service?" rather than fuzzy text matching.
 
 ### Keeping the answer key secret
 The agent will query Prometheus, Loki, Tempo and Kubernetes, but **never** `sre_bench`. Separate database now; separate MongoDB user (without access) when the agent is built. Leaking the answer key into the agent's context would make every benchmark meaningless.

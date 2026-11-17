@@ -35,6 +35,11 @@ COPY app ./app
 # ───────────────────────── Stage 2: runtime ─────────────────────────
 FROM python:3.12-slim AS runtime
 
+# Step 3.3: bad-release images are built with --build-arg BUILD_VARIANT=<bug> (see app/pricing.py).
+# Normal builds leave it empty, so no bug is active.
+ARG BUILD_VARIANT=""
+ENV BUILD_VARIANT=$BUILD_VARIANT
+
 # Run as a normal user, not root: if someone breaks into the app,
 # they don't get root inside the container.
 RUN useradd --create-home --uid 10001 appuser
