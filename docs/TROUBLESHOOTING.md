@@ -72,6 +72,13 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 2.2 | Grouping errors by `msg` gives one group per request | Variables embedded in the message | Constant `msg`, details in `extra={…}` fields |
 | 2026-11-17 | 2.2 | `Error -2 connecting to redis:6379. Name or service not known` | Headless Service with 0 pods: no DNS record | Bring Redis back (`kubectl -n shop scale statefulset/redis --replicas=1`) |
 | 2026-11-17 | 2.2 | No logs in Loki for a pod | Namespace not in Alloy's list, or Alloy can't read logs | `kubectl -n observability logs deploy/alloy`; check `alloy-values.yaml` namespaces |
+| 2026-11-17 | 2.3 | App logs: `Transient error … port=4318` / `Failed to export spans batch` | Tempo not running yet (apps started first) or unreachable | Install observability before the shop (k8s-up.sh step 5); check `kubectl -n observability get pod tempo-0` |
+| 2026-11-17 | 2.3 | `helm template` Tempo: `error calling include … _ports.tpl` | `tempo.receivers.jaeger: null`; chart 1.24.4 reads it unconditionally | Keep the default receivers |
+| 2026-11-17 | 2.3 | Test expected `traceparent` ending `-01`, got `-03` | W3C "random trace id" flag (bit 2) | Check the sampled bit (`int(flags,16) & 1`), not the whole byte |
+| 2026-11-17 | 2.3 | Traces broken into separate pieces per service | Missing `traceparent` on an outgoing call (httpx2 has no instrumentation) | Use `tracing.client_span()` around every outgoing call |
+| 2026-11-17 | 2.3 | 504s from the gateway while the upstream has 0 pods | `ConnectTimeout`: ICMP rejections rate-limited (1/s), so TCP SYN retries outlast the 3 s timeout | Expected; restore the pods. Check spans' `error.type` |
+| 2026-11-17 | 2.3 | A wrapper script reports exit 1 although the real command succeeded | Last command `[ $rc != 0 ] && …` returns 1 when rc = 0 | Use `if …; then …; fi` or end with `; true` |
+| 2026-11-17 | 2.3 | Can't open Grafana Explore anonymously | Explore needs the Editor role | Use the dashboard's trace panel, or log in as admin |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

@@ -12,6 +12,8 @@ import time
 import httpx2
 from prometheus_client import Counter, Histogram
 
+from app import tracing
+
 # How the gateway's calls to each upstream went (step 2.1). outcome: 2xx/3xx/4xx/5xx/timeout/unreachable
 UPSTREAM_REQUESTS = Counter("upstream_requests_total", "Calls from the gateway to an upstream", ["upstream", "outcome"])
 UPSTREAM_DURATION = Histogram(
@@ -57,16 +59,22 @@ class Upstreams:
         headers: dict[str, str] | None = None,
     ) -> httpx2.Response:
         started = time.perf_counter()
-        try:
-            response = await self._clients[service].request(method, path, params=params, content=content, headers=headers)
-        except httpx2.TimeoutException as exc:
-            UPSTREAM_REQUESTS.labels(service, "timeout").inc()
-            raise UpstreamTimeout(service) from exc
-        except httpx2.HTTPError as exc:  # ConnectError and friends
-            UPSTREAM_REQUESTS.labels(service, "unreachable").inc()
-            raise UpstreamUnreachable(service, type(exc).__name__) from exc
-        finally:
-            UPSTREAM_DURATION.labels(service).observe(time.perf_counter() - started)
+        # step 2.3: one CLIENT span per upstream call; its `traceparent` header continues the trace upstream
+        with tracing.client_span(service, method, path) as (span, trace_headers):
+            try:
+                response = await self._clients[service].request(
+                    method, path, params=params, content=content, headers={**(headers or {}), **trace_headers})
+            except httpx2.TimeoutException as exc:
+                UPSTREAM_REQUESTS.labels(service, "timeout").inc()
+                tracing.record_failure(span, exc)   # e.g. ConnectTimeout vs ReadTimeout
+                raise UpstreamTimeout(service) from exc
+            except httpx2.HTTPError as exc:  # ConnectError and friends
+                UPSTREAM_REQUESTS.labels(service, "unreachable").inc()
+                tracing.record_failure(span, exc)
+                raise UpstreamUnreachable(service, type(exc).__name__) from exc
+            finally:
+                UPSTREAM_DURATION.labels(service).observe(time.perf_counter() - started)
+            tracing.record_response(span, response.status_code)
         UPSTREAM_REQUESTS.labels(service, f"{response.status_code // 100}xx").inc()
         return response
 

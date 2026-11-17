@@ -27,7 +27,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
-from app import logs, metrics
+from app import logs, metrics, tracing
 from app.ratelimit import Decision, RateLimiter
 from app.upstreams import Upstreams, UpstreamTimeout, UpstreamUnreachable
 
@@ -50,6 +50,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="gateway", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
 logs.install(app)     # request id + JSON access log for every request (step 2.2; replaces step 1.3's version)
+tracing.setup("gateway", app, instrument=("redis",))  # traces, incl. rate-limit Redis calls (step 2.3; keep last)
 
 
 # ── plumbing ────────────────────────────────────────────────────────────────

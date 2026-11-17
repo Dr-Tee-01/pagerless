@@ -13,6 +13,7 @@ from pathlib import Path
 
 DS = {"type": "prometheus", "uid": "prometheus"}
 LOKI = {"type": "loki", "uid": "loki"}  # step 2.2
+TEMPO = {"type": "tempo", "uid": "tempo"}  # step 2.3
 SHOP = 'namespace="shop"'
 APPS = 'app=~"gateway|cart|catalog"'
 
@@ -125,6 +126,21 @@ panels = [
     logs_panel("One request's journey: paste a request id in the box at the top",
                '{namespace="shop"} |= "$request_id"', 0, 51, w=24, h=8,
                description="Every line, from every service, that carries this request id (X-Request-ID response header)."),
+
+    row("Traces (Tempo): where the time went", 59),
+    {
+        "type": "traces", "title": "One request's trace: paste a trace_id (from any log line) in the box at the top",
+        "datasource": TEMPO, "gridPos": {"x": 0, "y": 60, "w": 24, "h": 14},
+        "targets": [{"refId": "A", "datasource": TEMPO, "queryType": "traceql", "query": "$trace_id"}],
+        "description": "Every log line has a trace_id. The waterfall shows each step (gateway, cart, catalog, MongoDB, Redis) and how long it took.",
+    },
+    {
+        "type": "table", "title": "Recent failed calls between services (TraceQL)", "datasource": TEMPO,
+        "gridPos": {"x": 0, "y": 74, "w": 24, "h": 8},
+        "targets": [{"refId": "A", "datasource": TEMPO, "queryType": "traceql", "limit": 20, "tableType": "spans",
+                     "query": "{kind=client && status=error} | select(span.peer.service, span.error.type)"}],
+        "description": "Client spans that failed: who called whom, and the exact error (ConnectError = refused, ConnectTimeout = no answer at all).",
+    },
 ]
 
 dashboard = {
@@ -133,10 +149,12 @@ dashboard = {
     "time": {"from": "now-30m", "to": "now"},
     "panels": panels,
     # A text box at the top of the dashboard; the "journey" panel searches the logs for its value.
-    "templating": {"list": [{
-        "type": "textbox", "name": "request_id", "label": "Request ID",
-        "query": "paste-a-request-id", "current": {"text": "paste-a-request-id", "value": "paste-a-request-id"},
-    }]},
+    "templating": {"list": [
+        {"type": "textbox", "name": "request_id", "label": "Request ID",
+         "query": "paste-a-request-id", "current": {"text": "paste-a-request-id", "value": "paste-a-request-id"}},
+        {"type": "textbox", "name": "trace_id", "label": "Trace ID",   # step 2.3
+         "query": "", "current": {"text": "", "value": ""}},
+    ]},
 }
 
 out = Path(__file__).with_name("shopverse.json")

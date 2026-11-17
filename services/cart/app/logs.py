@@ -10,6 +10,8 @@ reads it, keeps it in a context variable for the duration of the request, writes
 line, sends it on to the services it calls, and returns it in the response. One search for that id
 then shows the request's whole journey across services.
 
+Trace ids (step 2.3): every line also carries trace_id/span_id of the active OpenTelemetry span.
+
 Access log: one line per request (method, path, route, status, duration_ms). 5xx -> ERROR, else INFO.
 Probes (/health, /ready) and /metrics are not logged (noise). uvicorn's own access log is disabled.
 
@@ -26,6 +28,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
+from opentelemetry import trace
 
 REQUEST_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
 SKIP_PATHS = {"/health", "/ready", "/metrics"}
@@ -65,6 +68,10 @@ def setup(service: str) -> None:
         def factory(*args, **kwargs):
             record = previous(*args, **kwargs)
             record.request_id = REQUEST_ID.get()
+            # step 2.3: the active trace/span, so Grafana can jump from a log line to its trace
+            ctx = trace.get_current_span().get_span_context()
+            record.trace_id = format(ctx.trace_id, "032x") if ctx.is_valid else None
+            record.span_id = format(ctx.span_id, "016x") if ctx.is_valid else None
             return record
 
         logging.setLogRecordFactory(factory)

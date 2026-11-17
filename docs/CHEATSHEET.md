@@ -345,6 +345,24 @@ count(http_requests_total)                                                      
 ```
 From the terminal: `curl -s 'localhost:8009/api/v1/query' --data-urlencode 'query=<PromQL>'`
 
+## Traces / TraceQL (step 2.3): ShopVerse dashboard → Traces row (paste a trace_id), or Tempo's API
+```traceql
+{resource.service.name = "catalog"}                                    # traces touching catalog
+{status = error}                                                        # traces with a failed span
+{duration > 100ms}                                                      # slow spans
+{span.db.system = "mongodb" && duration > 10ms}                         # slow MongoDB calls
+{kind = client && status = error} | select(span.peer.service, span.error.type)   # failed calls between services
+{resource.service.name="gateway" && span.error.type = "ConnectTimeout"} # couldn't even connect
+```
+From the terminal (anonymous, through Grafana's datasource proxy):
+```bash
+T=http://localhost:8008/api/datasources/proxy/uid/tempo
+curl -s -G "$T/api/search" --data-urlencode 'q={status=error}' --data-urlencode "start=$(( $(date +%s) - 600 ))" --data-urlencode "end=$(date +%s)"
+curl -s -H 'Accept: application/json' "$T/api/traces/<trace_id>"            # one whole trace (OTLP JSON)
+curl -s "$T/api/v2/search/tag/resource.service.name/values"                 # which services send traces
+```
+Every log line has `trace_id`: copy it into the dashboard's **Trace ID** box. A trace's "Logs for this trace" button jumps back to Loki.
+
 ## LogQL (step 2.2): Grafana → Explore → Loki, or the ShopVerse dashboard's Logs row
 ```logql
 {namespace="shop", app="cart"}                                   # all cart logs (a label selector is required)

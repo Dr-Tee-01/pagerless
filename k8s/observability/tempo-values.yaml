@@ -1,0 +1,29 @@
+# Tempo: the trace database (step 2.3). Chart grafana/tempo, pinned 1.24.4 (single-process "monolithic" Tempo).
+#   helm upgrade --install tempo grafana/tempo --version 1.24.4 -n observability -f k8s/observability/tempo-values.yaml
+#
+# Services send spans with OpenTelemetry's OTLP protocol over HTTP to
+#   http://tempo.observability.svc.cluster.local:4318   (OTEL_EXPORTER_OTLP_ENDPOINT in shop-config)
+# Grafana reads them from port 3200.
+tempo:
+  retention: 48h                 # same history as Prometheus and Loki
+  receivers:
+    # We only use OTLP. The chart's defaults also enable Jaeger/OpenCensus receivers; they're left on
+    # because chart 1.24.4's service template reads `receivers.jaeger.protocols.*` unconditionally:
+    # `jaeger: null` fails with "error calling include … _ports.tpl" (journal 012). Unused ports, harmless.
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+persistence:
+  enabled: true
+  size: 2Gi
+  storageClassName: standard
+
+tempoQuery:
+  enabled: false                 # the Jaeger UI; Grafana is our UI

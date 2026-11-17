@@ -6,9 +6,9 @@
 #   2. build our images                                          docker compose build
 #   3. load every image into the worker nodes                    (public ones via a single-platform archive)
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
-#   5. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
-#   6. Prometheus + Grafana, Loki + Alloy (Helm), PodMonitor + dashboard   k8s/observability
-#      then the fake shoppers                                    kubectl apply -k k8s/loadgen
+#   5. observability FIRST: Prometheus + Grafana, Loki + Alloy, Tempo (Helm), PodMonitor + dashboard
+#   6. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
+#   7. the fake shoppers                                         kubectl apply -k k8s/loadgen
 #
 # Usage:  ./scripts/k8s-up.sh            then open http://localhost:8007/status
 set -euo pipefail
@@ -19,6 +19,7 @@ WORKERS=pagerless-worker,pagerless-worker2
 KPS_VERSION=93.3.1   # kube-prometheus-stack chart, pinned (step 2.1)
 LOKI_VERSION=7.6.0   # grafana/loki chart, pinned (step 2.2)
 ALLOY_VERSION=1.16.0 # grafana/alloy chart, pinned (step 2.2)
+TEMPO_VERSION=1.24.4 # grafana/tempo chart, pinned (step 2.3)
 PLATFORM="linux/$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -42,19 +43,19 @@ on_all_workers() {
   done
 }
 
-step "1/6 cluster"
+step "1/7 cluster"
 if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
   echo "kind cluster '$CLUSTER' already exists"
 else
   kind create cluster --config k8s/kind-cluster.yaml
 fi
 
-step "2/6 build images"
+step "2/7 build images"
 docker compose build --quiet
 docker build --quiet -t pagerless/loadgen:0.1 services/loadgen >/dev/null   # fake shoppers (step 1.6)
 IMAGES=$(printf '%s\n' $(docker compose config --images) pagerless/loadgen:0.1 | sort -u)
 
-step "3/6 load images into $WORKERS"
+step "3/7 load images into $WORKERS"
 for img in $IMAGES; do
   if on_all_workers "$img"; then
     echo "  $img: already on the nodes"
@@ -76,10 +77,30 @@ for img in $IMAGES; do
   echo "  $img: loaded"
 done
 
-step "4/6 secrets"
+step "4/7 secrets"
 ./scripts/k8s-secrets.sh
 
-step "5/6 apply the shop"
+step "5/7 observability: Prometheus + Grafana, Loki + Alloy, Tempo"
+# BEFORE the shop: otherwise the apps start sending traces to a Tempo that doesn't exist yet,
+# and the first minutes of spans are dropped (journal 012: 189 export errors until Tempo was ready).
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
+helm repo add grafana https://grafana.github.io/helm-charts >/dev/null 2>&1 || true
+# A failed refresh is not fatal: versions are pinned and usually cached (journal 011).
+helm repo update prometheus-community grafana >/dev/null 2>&1 || echo "warning: helm repo update failed; using the cached chart index"
+helm upgrade --install kps prometheus-community/kube-prometheus-stack --version "$KPS_VERSION" \
+  --namespace observability --create-namespace -f k8s/observability/values.yaml --wait --timeout 15m
+# Logs (step 2.2): Loki stores and searches them, Alloy collects them from the pods.
+helm upgrade --install loki grafana/loki --version "$LOKI_VERSION" \
+  --namespace observability -f k8s/observability/loki-values.yaml --wait --timeout 10m
+helm upgrade --install alloy grafana/alloy --version "$ALLOY_VERSION" \
+  --namespace observability -f k8s/observability/alloy-values.yaml --wait --timeout 5m
+# Traces (step 2.3): Tempo stores them; services send them via OTLP (OTEL_EXPORTER_OTLP_ENDPOINT in shop-config).
+helm upgrade --install tempo grafana/tempo --version "$TEMPO_VERSION" \
+  --namespace observability -f k8s/observability/tempo-values.yaml --wait --timeout 10m
+python3 k8s/observability/dashboards/build_shopverse.py >/dev/null   # regenerate dashboard JSON
+kubectl apply -k k8s/observability                                  # PodMonitor + ShopVerse dashboard
+
+step "6/7 apply the shop"
 # A Job's pod template can't be changed after creation ("The Job \"seed\" is invalid: spec.template"),
 # so a new catalog image would make `apply` fail (journal 011). The seed is idempotent (--if-empty):
 # delete the old Job and let apply create a fresh one.
@@ -92,21 +113,8 @@ for d in catalog cart gateway; do
   kubectl -n shop rollout status "deployment/$d" --timeout=300s
 done
 
-step "6/6 observability (Prometheus + Grafana) and shoppers"
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
-helm repo add grafana https://grafana.github.io/helm-charts >/dev/null 2>&1 || true
-# A failed refresh is not fatal: versions are pinned and usually cached (journal 011).
-helm repo update prometheus-community grafana >/dev/null 2>&1 || echo "warning: helm repo update failed; using the cached chart index"
-helm upgrade --install kps prometheus-community/kube-prometheus-stack --version "$KPS_VERSION" \
-  --namespace observability --create-namespace -f k8s/observability/values.yaml --wait --timeout 15m
-# Logs (step 2.2): Loki stores and searches them, Alloy collects them from the pods.
-helm upgrade --install loki grafana/loki --version "$LOKI_VERSION" \
-  --namespace observability -f k8s/observability/loki-values.yaml --wait --timeout 10m
-helm upgrade --install alloy grafana/alloy --version "$ALLOY_VERSION" \
-  --namespace observability -f k8s/observability/alloy-values.yaml --wait --timeout 5m
-python3 k8s/observability/dashboards/build_shopverse.py >/dev/null   # regenerate dashboard JSON
-kubectl apply -k k8s/observability                                  # PodMonitor + ShopVerse dashboard
 
+step "7/7 fake shoppers"
 # Fake shoppers, day-shaped traffic (step 1.6). Pause them: kubectl -n loadgen scale deploy/loadgen --replicas=0
 kubectl apply -k k8s/loadgen
 kubectl -n loadgen rollout status deployment/loadgen --timeout=120s

@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
-from app import db, logs, metrics
+from app import db, logs, metrics, tracing
 from app.models import Product, ProductIn, ProductUpdate
 
 logs.setup("catalog")  # JSON logs with request ids (step 2.2)
@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="catalog", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
 logs.install(app)     # request id + JSON access log for every request (step 2.2)
+tracing.setup("catalog", app, instrument=("pymongo",))  # traces, incl. MongoDB calls (step 2.3; keep last)
 
 
 @app.exception_handler(PyMongoError)

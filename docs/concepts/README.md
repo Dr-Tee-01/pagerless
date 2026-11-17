@@ -19,6 +19,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [11](11-load-testing.md) | Load testing: Locust, think time, RPS, p50/p95/p99, Little's law, saturation, CPU throttling | 1.6 |
 | [12](12-metrics-prometheus-grafana.md) | Metrics: Prometheus pull model, metric types, RED & USE, PromQL, cardinality, PodMonitor, Grafana as code, Helm | 2.1 |
 | [13](13-logs-loki.md) | Logs: structured JSON, levels, request IDs, Loki labels vs text, Alloy, LogQL | 2.2 |
+| [14](14-traces-opentelemetry-tempo.md) | Traces: spans, traceparent propagation, OpenTelemetry, OTLP, Tempo, TraceQL, sampling, linking signals | 2.3 |
 
 ## Coming up (in roadmap order)
 

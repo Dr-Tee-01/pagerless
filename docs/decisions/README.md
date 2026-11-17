@@ -17,6 +17,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0011](0011-load-generator.md) | Load generator: Locust, in-cluster, fast-forwarded daily curve | Accepted |
 | [0012](0012-metrics-stack.md) | Metrics: own RED middleware + kube-prometheus-stack (Helm 93.3.1) + PodMonitor + dashboards as code | Accepted |
 | [0013](0013-logging.md) | Logs: stdlib JSON + request IDs, Loki SingleBinary, Alloy, label policy, constant messages | Accepted |
+| [0014](0014-tracing.md) | Traces: OpenTelemetry + manual httpx2 spans, OTLP → Tempo, 100% sampling, logs ↔ traces links | Accepted |
 
 ## Template
 

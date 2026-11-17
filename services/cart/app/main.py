@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app import logs, metrics, store
+from app import logs, metrics, store, tracing
 from app.catalog_client import Catalog, CatalogUnavailable
 from app.models import AddItem, Cart, CartItem, SetQuantity
 
@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="cart", lifespan=lifespan)
 metrics.install(app)  # RED metrics for every request (step 2.1)
 logs.install(app)     # request id + JSON access log for every request (step 2.2)
+tracing.setup("cart", app, instrument=("redis",))  # traces, incl. Redis calls (step 2.3; keep last)
 
 
 def get_catalog(request: Request) -> Catalog:

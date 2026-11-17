@@ -14,7 +14,7 @@ Tick the box when a step is done and link its journal entry.
 | # | Milestone | What you can demo | Phase |
 |---|---|---|---|
 | M1 ✅ | **App runs on Kubernetes** | ShopVerse (3 services + MongoDB + Redis) running on a local cluster, with load traffic | 1 |
-| M2 | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
+| M2 ✅ | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
 | M3 | **🎯 MVP: AI explains what broke** | Inject a failure → the agent writes a correct root-cause report | 4 |
 | M4 | **Detects on its own** | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
 | M5 | **Fixes itself, safely** | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
@@ -48,7 +48,7 @@ Tick the box when a step is done and link its journal entry.
 |---|---|---|---|---|
 | ✅ | **2.1 Metrics** → [journal](journal/010-metrics.md) | RED/USE metrics, Prometheus pull model, PromQL, Helm | Metrics in every service; kube-prometheus-stack; Grafana dashboard | Dashboard shows RPS, error rate, p95 latency per service |
 | ✅ | **2.2 Logs** → [journal](journal/011-logs.md) | Structured (JSON) logging, log levels, Loki labels | JSON logs everywhere; Loki + log queries in Grafana | Find all errors for one service in the last 5 min |
-| ⬜ | **2.3 Traces** | Distributed tracing, spans, context propagation, OpenTelemetry | OTel in every service; Tempo | One request visible as a trace across gateway → catalog → MongoDB |
+| ✅ | **2.3 Traces** → [journal](journal/012-traces.md) | Distributed tracing, spans, context propagation, OpenTelemetry | OTel in every service; Tempo | One request visible as a trace across gateway → catalog → MongoDB |
 
 ## Phase 3 — Breaking things on purpose *(week 5)*
 

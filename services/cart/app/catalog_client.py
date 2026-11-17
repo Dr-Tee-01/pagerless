@@ -10,6 +10,7 @@ import os
 
 import httpx2
 
+from app import tracing
 from app.logs import REQUEST_ID
 
 
@@ -29,10 +30,14 @@ class Catalog:
         # Pass the request id on, so catalog's log lines for this call carry the same id (step 2.2).
         request_id = REQUEST_ID.get()
         headers = {"X-Request-ID": request_id} if request_id else {}
-        try:
-            response = await self._client.get(f"/products/{product_id}", headers=headers)
-        except httpx2.HTTPError as exc:  # connection refused, timeout, DNS failure...
-            raise CatalogUnavailable(f"{type(exc).__name__}: {exc}") from exc
+        path = f"/products/{product_id}"
+        with tracing.client_span("catalog", "GET", path) as (span, trace_headers):  # step 2.3
+            try:
+                response = await self._client.get(path, headers={**headers, **trace_headers})
+            except httpx2.HTTPError as exc:  # connection refused, timeout, DNS failure...
+                tracing.record_failure(span, exc)
+                raise CatalogUnavailable(f"{type(exc).__name__}: {exc}") from exc
+            tracing.record_response(span, response.status_code)
         if response.status_code == 404:
             return None
         if response.status_code != 200:
