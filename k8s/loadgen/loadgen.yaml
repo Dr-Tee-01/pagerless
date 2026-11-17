@@ -1,0 +1,57 @@
+# Fake shoppers, running all the time inside the cluster (step 1.6).
+# They live in their own namespace ("outside" the shop) and enter through the front door:
+# the gateway Service, http://gateway.shop.svc.cluster.local
+#
+#   kubectl apply -k k8s/loadgen
+#   kubectl -n loadgen logs deploy/loadgen -f                       # one summary line every 30 s
+#   kubectl -n loadgen port-forward deploy/loadgen 8089:8089        # live charts: http://localhost:8089
+#   kubectl -n loadgen scale deploy/loadgen --replicas=0            # pause the shoppers
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: loadgen
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: loadgen
+spec:
+  replicas: 1          # ONE Locust process (several copies would each run the whole curve)
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: locust
+          image: pagerless/loadgen:0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: LOCUST_HOST, value: "http://gateway.shop.svc.cluster.local"}
+            - {name: LOAD_SHAPE, value: "day"}
+            - {name: DAY_SECONDS, value: "600"}     # one simulated day = 10 real minutes
+            - {name: PEAK_USERS, value: "40"}
+            - {name: NIGHT_USERS, value: "4"}
+            - {name: SUMMARY_EVERY, value: "30"}
+          ports:
+            - {name: web, containerPort: 8089}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {cpu: "1", memory: 256Mi}
+      volumes:
+        - name: tmp
+          emptyDir: {}

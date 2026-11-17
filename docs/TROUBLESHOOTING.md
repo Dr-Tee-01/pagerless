@@ -53,6 +53,12 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 1.5 | `kubectl apply` warns `missing the kubectl.kubernetes.io/last-applied-configuration annotation` | Object first made with `kubectl create` | Create declaratively (`create --dry-run=client -o yaml \| kubectl apply -f -`); harmless, patched automatically |
 | 2026-11-17 | 1.5 | `sed: -e expression #1: unknown option to s` | Replacement text contained `/` | Use another delimiter: `sed 's#a#b#'` |
 | 2026-11-17 | 1.5 | After a drain, all pods stay on one node | Kubernetes doesn't rebalance running pods | `kubectl -n shop rollout restart deployment/<name>` |
+| 2026-11-17 | 1.6 | `exit code 127` when running `timeout …` | `timeout` is a Linux command; macOS doesn't have it | Use the tool's own limit (`--run-time`) or `brew install coreutils` (`gtimeout`) |
+| 2026-11-17 | 1.6 | Locust ignores `--run-time` and runs forever | With a `LoadTestShape`, `--run-time/--users/--spawn-rate` are ignored unless the shape reads them | Our `TrafficShape.tick()` reads `parsed_options.run_time` and returns `None` to stop |
+| 2026-11-17 | 1.6 | Stress test: 82–98% failures, all `429 rate limited`, p50 1 ms | Users without think time exceed the per-user rate limit | Realistic think time, or temporarily lift the limit (and restore it from the file afterwards) |
+| 2026-11-17 | 1.6 | `kubectl logs -l app=gateway` shows only a few lines | With `-l`, kubectl defaults to `--tail=10` per pod | Add `--tail=-1` |
+| 2026-11-17 | 1.6 | Right after `rollout status` says done, a request still shows the OLD setting | Old pods keep serving during their preStop sleep until traffic moves away | Wait a few seconds before verifying a rollout |
+| 2026-11-17 | 1.6 | Blocked: `sleep N` followed by other commands | The harness blocks long foreground sleeps | Wait for a condition: `until <check>; do sleep 2; done` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

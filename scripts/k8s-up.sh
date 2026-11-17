@@ -7,6 +7,7 @@
 #   3. load every image into the worker nodes                    (public ones via a single-platform archive)
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
 #   5. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
+#      + the fake shoppers                                       kubectl apply -k k8s/loadgen
 #
 # Usage:  ./scripts/k8s-up.sh            then open http://localhost:8007/status
 set -euo pipefail
@@ -46,7 +47,8 @@ fi
 
 step "2/5 build images"
 docker compose build --quiet
-IMAGES=$(docker compose config --images | sort -u)
+docker build --quiet -t pagerless/loadgen:0.1 services/loadgen >/dev/null   # fake shoppers (step 1.6)
+IMAGES=$(printf '%s\n' $(docker compose config --images) pagerless/loadgen:0.1 | sort -u)
 
 step "3/5 load images into $WORKERS"
 for img in $IMAGES; do
@@ -82,5 +84,9 @@ for d in catalog cart gateway; do
   kubectl -n shop rollout status "deployment/$d" --timeout=300s
 done
 
-printf '\nShopVerse is up:  http://localhost:8007/status\n'
+# Fake shoppers, day-shaped traffic (step 1.6). Pause them: kubectl -n loadgen scale deploy/loadgen --replicas=0
+kubectl apply -k k8s/loadgen
+kubectl -n loadgen rollout status deployment/loadgen --timeout=120s
+
+printf '\nShopVerse is up:  http://localhost:8007/status   (shoppers: kubectl -n loadgen logs deploy/loadgen --tail=-1 | grep summary)\n'
 curl -s localhost:8007/status; echo

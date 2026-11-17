@@ -2,7 +2,7 @@
 
 **An autonomous AI SRE for Kubernetes.** It watches a microservices system, detects failures on its own, finds the root cause, fixes it safely (rollback, restart, scale), verifies the fix, and writes the postmortem — and **SRE-Bench** proves how well it works.
 
-> 🚧 Work in progress — currently in **Phase 1: ShopVerse** (catalog, cart, gateway running on Docker Compose and Kubernetes; next: a load generator). See the [roadmap](docs/ROADMAP.md).
+> 🚧 Work in progress — currently in **Phase 1: ShopVerse** (**Phase 1 complete**: catalog, cart and gateway on Docker Compose and Kubernetes, with always-on fake shoppers; next: observability). See the [roadmap](docs/ROADMAP.md).
 
 ## How it works (target architecture)
 
@@ -32,8 +32,9 @@ docker compose down               # stop (data kept); add -v for a fresh shop
 Or on Kubernetes (local kind cluster, 3 nodes):
 
 ```bash
-./scripts/k8s-up.sh               # cluster + images + secrets + shop, from nothing in ~1 min
+./scripts/k8s-up.sh               # cluster + images + secrets + shop + fake shoppers, from nothing in ~1 min
 curl localhost:8007/status
+kubectl -n loadgen logs deploy/loadgen --tail=-1 | grep summary   # the shoppers' heartbeat
 ```
 
 ## Results

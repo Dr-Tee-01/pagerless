@@ -13,7 +13,7 @@ Tick the box when a step is done and link its journal entry.
 
 | # | Milestone | What you can demo | Phase |
 |---|---|---|---|
-| M1 | **App runs on Kubernetes** | ShopVerse (3 services + MongoDB + Redis) running on a local cluster, with load traffic | 1 |
+| M1 ✅ | **App runs on Kubernetes** | ShopVerse (3 services + MongoDB + Redis) running on a local cluster, with load traffic | 1 |
 | M2 | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
 | M3 | **🎯 MVP: AI explains what broke** | Inject a failure → the agent writes a correct root-cause report | 4 |
 | M4 | **Detects on its own** | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
@@ -40,7 +40,7 @@ Tick the box when a step is done and link its journal entry.
 | ✅ | **1.3 gateway** → [journal](journal/006-gateway.md) | API gateways, health checks, token-bucket rate limiting | `gateway` routing to catalog/cart, rate limit in Redis | 429 returned when limit is exceeded |
 | ✅ | **1.4 Docker Compose** → [journal](journal/007-docker-compose.md) | Multi-container apps, networks, volumes | Whole app runs with `docker compose up` | End-to-end request works locally |
 | ✅ | **1.5 Move to Kubernetes** → [journal](journal/008-shop-on-kubernetes.md) | Manifests, ConfigMaps, Secrets, probes, resource limits, StatefulSets | k8s manifests for all services + MongoDB + Redis | App runs on kind; liveness/readiness probes pass |
-| ⬜ | **1.6 Load generator** | Realistic traffic, RPS, latency percentiles | Locust simulating shoppers with a daily pattern | Steady traffic visible in logs |
+| ✅ | **1.6 Load generator** → [journal](journal/009-load-generator.md) | Realistic traffic, RPS, latency percentiles | Locust simulating shoppers with a daily pattern | Steady traffic visible in logs |
 
 ## Phase 2 — Observability *(week 4)* → **M2**
 

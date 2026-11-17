@@ -16,6 +16,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [08](08-api-gateway-and-rate-limiting.md) | API gateway, token-bucket rate limiting, fail-open, 502/503/504, timeout layering, request IDs | 1.3 |
 | [09](09-docker-compose.md) | Docker Compose: service networking, healthcheck ordering, one-off jobs, declarative updates, down vs down -v, restart policies, PID 1 | 1.4 |
 | [10](10-kubernetes-for-a-real-app.md) | Kubernetes for a real app: StatefulSets, PVCs, ConfigMaps, Secrets, Jobs, NodePort, hardening, drain | 1.5 |
+| [11](11-load-testing.md) | Load testing: Locust, think time, RPS, p50/p95/p99, Little's law, saturation, CPU throttling | 1.6 |
 
 ## Coming up (in roadmap order)
 

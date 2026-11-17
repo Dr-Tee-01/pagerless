@@ -9,4 +9,4 @@ The e-commerce microservices that Pagerless watches and repairs. One folder per 
 | `catalog` ✅ | 1.1 | MongoDB: products CRUD, search, categories. Needs `docker compose up -d mongo` |
 | `cart` ✅ | 1.2 | Redis (carts, sliding TTL) + calls catalog. Needs `docker compose up -d redis` |
 | `payment`, `orders`, `notifier` | 5.2 | Kafka |
-| `loadgen` | 1.6 | Locust (fake shoppers) |
+| `loadgen` ✅ | 1.6 | Locust fake shoppers: weighted journeys + fast-forwarded daily curve; runs in namespace `loadgen` |

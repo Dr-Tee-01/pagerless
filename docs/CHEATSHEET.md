@@ -210,6 +210,25 @@ docker exec pagerless-worker crictl inspecti docker.io/library/mongo:8.0   # exi
 docker exec pagerless-worker crictl images                                  # list (NOT 'crictl images -q <name>' as a check)
 ```
 
+## Load generator (step 1.6)
+```bash
+# in the cluster (always-on shoppers, day-shaped)
+kubectl apply -k k8s/loadgen
+kubectl -n loadgen logs deploy/loadgen --tail=-1 | grep summary      # one line per 30 s
+kubectl -n loadgen port-forward deploy/loadgen 8089:8089             # live charts at http://localhost:8089
+kubectl -n loadgen scale deploy/loadgen --replicas=0                 # pause shoppers (1 to resume)
+
+# from the Mac (services/loadgen)
+uv run locust -H http://localhost:8007                               # web UI at :8089
+LOAD_SHAPE=constant USERS=10 uv run locust -H http://localhost:8007 --headless --run-time 40s --only-summary --csv /tmp/x
+LOAD_SHAPE=constant USERS=20 WAIT_MIN=0 WAIT_MAX=0 uv run locust ...  # STRESS test (no think time)
+# careful: stress through the gateway mostly measures the rate limiter (429s)
+
+# is a container hitting its CPU limit?
+kubectl -n shop exec <pod> -- cat /sys/fs/cgroup/cpu.stat           # nr_throttled growing = yes
+```
+`kubectl logs -l app=X` shows only the **last 10 lines per pod**: add `--tail=-1`.
+
 ## Simulating failures (step 1.3)
 ```bash
 kill -STOP <pid>    # FREEZE a process: still listening, never answers (→ timeouts / 504)
