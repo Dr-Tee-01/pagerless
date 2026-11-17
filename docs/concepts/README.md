@@ -13,6 +13,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [05](05-kubernetes-basics.md) | Kubernetes: cluster, nodes, pods, Deployments, ReplicaSets, Services, probes, limits, rollouts | 0.3 |
 | [06](06-mongodb.md) | MongoDB: documents, collections, indexes, explain(), aggregation, volumes, container networking | 1.1 |
 | [07](07-redis.md) | Redis: data structures, TTL, atomicity & races, Lua, AOF persistence, eviction, connection-pool retries | 1.2 |
+| [08](08-api-gateway-and-rate-limiting.md) | API gateway, token-bucket rate limiting, fail-open, 502/503/504, timeout layering, request IDs | 1.3 |
 
 ## Coming up (in roadmap order)
 

@@ -37,7 +37,7 @@ Tick the box when a step is done and link its journal entry.
 |---|---|---|---|---|
 | ✅ | **1.1 catalog + MongoDB** → [journal](journal/004-catalog-mongodb.md) | Documents, collections, indexes, data modelling | `catalog` service with product CRUD and search | Search products via API; index used (`explain()`) |
 | ✅ | **1.2 cart + Redis** → [journal](journal/005-cart-redis.md) | Redis data structures, TTL, in-memory trade-offs | `cart` service storing carts in Redis hashes | Cart expires after TTL; survives service restart |
-| ⬜ | **1.3 gateway** | API gateways, health checks, token-bucket rate limiting | `gateway` routing to catalog/cart, rate limit in Redis | 429 returned when limit is exceeded |
+| ✅ | **1.3 gateway** → [journal](journal/006-gateway.md) | API gateways, health checks, token-bucket rate limiting | `gateway` routing to catalog/cart, rate limit in Redis | 429 returned when limit is exceeded |
 | ⬜ | **1.4 Docker Compose** | Multi-container apps, networks, volumes | Whole app runs with `docker compose up` | End-to-end request works locally |
 | ⬜ | **1.5 Move to Kubernetes** | Manifests, ConfigMaps, Secrets, probes, resource limits, StatefulSets | k8s manifests for all services + MongoDB + Redis | App runs on kind; liveness/readiness probes pass |
 | ⬜ | **1.6 Load generator** | Realistic traffic, RPS, latency percentiles | Locust simulating shoppers with a daily pattern | Steady traffic visible in logs |

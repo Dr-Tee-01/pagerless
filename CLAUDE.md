@@ -45,6 +45,9 @@ The user said: "I have no idea what is going on even though everything ran on my
 - Money is stored as integers of the smallest unit (`price_cents`).
 - Dev Redis: `./scripts/dev-redis.sh` (container `shop-redis`, AOF, volume `shop-redis-data`, network `shop-net`). Redis clients must use retry + backoff on connection errors; multi-step Redis logic that reads then writes must be atomic (Lua).
 - Service-to-service HTTP calls: short timeout, a specific "X unavailable" 503, and readiness never depends on soft dependencies.
+- Ports on the Mac: **8000 is taken by modlab.server and 8080 by orderbook (both other projects, don't touch)**. Pagerless: catalog 8001, cart 8002, gateway 8005 (uvicorn); catalog 8003, cart 8004, gateway 8006 (containers).
+- Timeouts shrink inward (gateway → cart 3 s > cart → catalog 2 s). The gateway's `/ready` never depends on upstreams; dependency health goes on `/status`.
+- zsh: always quote URLs containing `?`; use shell functions, not variables, for commands.
 - Dev MongoDB: `./scripts/dev-mongo.sh` (container `shop-mongo`, volume `shop-mongo-data`, network `shop-net`). Service tests run against it in their own `<service>_test` database.
 - Keep RAM in mind (16 GB Mac): low replica counts, short Prometheus/Loki retention.
 - LLM access goes through the `LLMClient` interface (ADR-0003); never hard-code a provider.

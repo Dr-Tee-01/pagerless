@@ -163,6 +163,28 @@ docker build -t pagerless/catalog:0.1 .
 docker run -d --name catalog --network shop-net -p 8003:8000 -e MONGO_URL=mongodb://shop-mongo:27017 pagerless/catalog:0.1
 ```
 
+## gateway service (step 1.3)
+```bash
+cd services/gateway
+uv run pytest -q                                          # needs dev Redis (uses db 14)
+uv run uvicorn app.main:app --port 8005                   # needs catalog :8001 + cart :8002
+curl localhost:8005/status                                # which dependency is broken?
+curl 'localhost:8005/api/products?q=yoga&limit=3'         # ALWAYS quote URLs with ? in zsh
+curl -i localhost:8005/api/cart -H 'X-User-Id: priya'     # -i shows X-RateLimit-* and X-Request-ID headers
+curl -X POST localhost:8005/api/cart/items -H 'X-User-Id: priya' -H 'content-type: application/json' -d '{"product_id":"<id>"}'
+RATE_LIMIT_CAPACITY=5 RATE_LIMIT_REFILL_PER_SEC=1 uv run uvicorn app.main:app --port 8005   # stricter limits for demos
+docker exec shop-redis redis-cli -n 1 --scan --pattern 'ratelimit:*'    # the buckets (db 1)
+docker exec shop-redis redis-cli -n 1 HGETALL ratelimit:user:priya      # tokens + last refill time
+```
+
+## Simulating failures (step 1.3)
+```bash
+kill -STOP <pid>    # FREEZE a process: still listening, never answers (→ timeouts / 504)
+kill -CONT <pid>    # unfreeze it
+lsof -nP -t -iTCP:8001 -sTCP:LISTEN   # PID of whatever listens on port 8001
+docker pause shop-redis / docker unpause shop-redis   # the same freeze, for a container
+```
+
 ## Docker volumes & networks (step 1.1)
 ```bash
 docker volume ls                          # list volumes

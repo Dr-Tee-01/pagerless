@@ -5,7 +5,7 @@ The e-commerce microservices that Pagerless watches and repairs. One folder per 
 | Service | Phase | Uses |
 |---|---|---|
 | `hello` | 0.2 | Nothing: the learning service for Docker and Kubernetes basics |
-| `gateway` | 1.3 | Redis (rate limiting) |
+| `gateway` ✅ | 1.3 | The only public entry point: routes to catalog/cart, own-cart-only, Redis token-bucket rate limiting (db 1) |
 | `catalog` ✅ | 1.1 | MongoDB: products CRUD, search, categories. Needs `./scripts/dev-mongo.sh` |
 | `cart` ✅ | 1.2 | Redis (carts, sliding TTL) + calls catalog. Needs `./scripts/dev-redis.sh` |
 | `payment`, `orders`, `notifier` | 5.2 | Kafka |

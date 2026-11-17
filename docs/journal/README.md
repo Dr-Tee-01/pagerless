@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [006](006-gateway.md) | 2026-11-17 | 1.3 gateway | front door with explicit routes + own-cart-only; Redis token bucket (exactly 20 of 100 concurrent); 502/503/504 under frozen/stopped catalog; limiter fails open |
 | [005](005-cart-redis.md) | 2026-11-17 | 1.2 cart + Redis | cart on Redis hashes + sliding TTL; found & fixed a stock race (Lua) and a stale-connection bug (retry/backoff); AOF survives restarts; catalog-down degradation |
 | [004](004-catalog-mongodb.md) | 2026-11-17 | 1.1 catalog + MongoDB | catalog CRUD/search API; 5,000 seeded products; explain(): 51 vs 5,000 docs read; DB outage → fast 503; volume survives; container networking |
 | [003](003-kubernetes-fundamentals.md) | 2026-11-17 | 0.3 Kubernetes | 3-node kind cluster (k8s 1.37); hello ×3 behind a Service; self-healing, scaling, rolling update, preStop fix for rollout errors, bad deploy + rollback |

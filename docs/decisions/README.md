@@ -11,6 +11,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0005](0005-kubectl-from-homebrew.md) | Use kubectl from Homebrew (1.37), not OrbStack's bundled 1.33 | Accepted |
 | [0006](0006-pymongo-async-driver.md) | Talk to MongoDB with PyMongo's async client (not Motor, not an ODM) | Accepted |
 | [0007](0007-carts-in-redis.md) | Carts in Redis (hashes, sliding TTL, AOF, atomic Lua add, retries); validated with catalog | Accepted |
+| [0008](0008-gateway-rate-limiting.md) | Gateway: explicit routes, token bucket in Redis (Lua), fail-open, 502/504, /status | Accepted |
 
 ## Template
 

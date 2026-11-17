@@ -31,6 +31,13 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 1.2 | cart returns 503 `cart storage unavailable` **once** right after Redis restarts (log: `Connection closed by server`) | Stale pooled connections | redis-py `retry=Retry(ExponentialBackoff(...), 3)` + `retry_on_error=[ConnectionError, TimeoutError]` |
 | 2026-11-17 | 1.2 | cart: adding returns 503 `catalog unavailable` (log: `ConnectError: All connection attempts failed`) | catalog isn't running, or `CATALOG_URL` is wrong | Start catalog; in containers use `CATALOG_URL=http://catalog:8000` on `shop-net` |
 | 2026-11-17 | 1.2 | Redis data gone after restart | Persistence off (`--save "" --appendonly no`) or no volume | `--appendonly yes` + `-v shop-redis-data:/data` (`./scripts/dev-redis.sh`) |
+| 2026-11-17 | 1.3 | Port 8000 already in use | Another project (`python -m modlab.server`) | Gateway uses 8005/8006. Find owners with `lsof -nP -iTCP:<port> -sTCP:LISTEN` |
+| 2026-11-17 | 1.3 | zsh: `no matches found: localhost:8005/api/products?limit=1` | zsh treats unquoted `?` / `*` as filename patterns | Quote the URL: `curl 'localhost:8005/api/products?limit=1'` |
+| 2026-11-17 | 1.3 | A process left frozen after a script error | `kill -STOP` ran but the script exited before `kill -CONT` | `kill -CONT <pid>`; in scripts use `trap 'kill -CONT <pid>' EXIT` |
+| 2026-11-17 | 1.3 | gateway 502 `catalog unreachable` | catalog not running / wrong `CATALOG_URL` | Start it; in containers `CATALOG_URL=http://catalog:8000` |
+| 2026-11-17 | 1.3 | gateway 504 `catalog timed out` | catalog alive but not answering within 3 s (hung, overloaded, frozen) | Check the catalog process, its DB, and `kill -CONT` if frozen |
+| 2026-11-17 | 1.3 | Every request gets 429 | Bucket empty for that user (or the limits are configured too low) | Wait `Retry-After` seconds; check `RATE_LIMIT_CAPACITY` / `RATE_LIMIT_REFILL_PER_SEC` |
+| 2026-11-17 | 1.3 | No `X-RateLimit-*` headers; log `rate limiter unavailable … (fail-open)` | Limiter can't reach Redis | `./scripts/dev-redis.sh` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?
