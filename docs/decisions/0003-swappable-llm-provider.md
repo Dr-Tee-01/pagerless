@@ -1,6 +1,6 @@
 # 0003 — Put the LLM behind a swappable interface
 
-**Date:** 2026-11-16 · **Status:** Accepted
+**Date:** 2026-11-16 · **Status:** Accepted · amended by [ADR-0018](0018-gemini-first-provider.md) (Gemini first, mock as second provider)
 
 ## Context
 The AI SRE agent needs an LLM that is good at **multi-step tool calling**. API models (e.g. Claude) are strongest but cost money per use. Local models (via Ollama) are free but weaker, and use 4–8 GB RAM that the cluster also needs.

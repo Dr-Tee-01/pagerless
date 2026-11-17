@@ -21,6 +21,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0015](0015-chaos-mesh.md) | Inject failures with Chaos Mesh 2.8.8, fenced to the shop namespace | Accepted |
 | [0016](0016-scenario-runner.md) | Scenario runner with a sealed ground-truth record per run | Accepted |
 | [0017](0017-bad-releases.md) | Bad releases: same code, a build-arg per bug, neutral version tags | Accepted |
+| [0018](0018-gemini-first-provider.md) | Gemini (free tier) as the first LLM provider, over REST, with a model fallback chain | Accepted |
 
 ## Template
 
