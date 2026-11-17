@@ -19,7 +19,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: seed
-          image: pagerless/catalog:0.2
+          image: pagerless/catalog:0.3
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "app.seed", "--count", "5000", "--if-empty"]
           env:

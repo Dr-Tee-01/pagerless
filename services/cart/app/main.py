@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app import store
+from app import metrics, store
 from app.catalog_client import Catalog, CatalogUnavailable
 from app.models import AddItem, Cart, CartItem, SetQuantity
 
@@ -30,6 +30,7 @@ CartId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    metrics.start_server_from_env()  # /metrics on METRICS_PORT (Kubernetes only)
     store.connect()
     app.state.catalog = Catalog()
     yield
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="cart", lifespan=lifespan)
+metrics.install(app)  # RED metrics for every request (step 2.1)
 
 
 def get_catalog(request: Request) -> Catalog:
@@ -48,12 +50,14 @@ def get_catalog(request: Request) -> Catalog:
 @app.exception_handler(RedisError)
 async def redis_error(request: Request, exc: RedisError) -> JSONResponse:
     log.error("redis error on %s %s: %s", request.method, request.url.path, exc)
+    metrics.DEPENDENCY_ERRORS.labels("redis", type(exc).__name__).inc()
     return JSONResponse(status_code=503, content={"detail": "cart storage unavailable"})
 
 
 @app.exception_handler(CatalogUnavailable)
 async def catalog_error(request: Request, exc: CatalogUnavailable) -> JSONResponse:
     log.error("catalog unavailable on %s %s: %s", request.method, request.url.path, exc)
+    metrics.DEPENDENCY_ERRORS.labels("catalog", str(exc).split(":")[0]).inc()
     return JSONResponse(status_code=503, content={"detail": "catalog unavailable"})
 
 

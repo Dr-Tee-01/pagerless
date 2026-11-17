@@ -31,13 +31,15 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: catalog
-          image: pagerless/catalog:0.2
+          image: pagerless/catalog:0.3
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
+            - {name: metrics, containerPort: 9102}   # scraped via the PodMonitor, not in any Service
           envFrom:
             - configMapRef: {name: shop-config}
           env:
+            - {name: METRICS_PORT, value: "9102"}   # /metrics for Prometheus (step 2.1)
             - name: MONGO_USER
               valueFrom: {secretKeyRef: {name: mongo-credentials, key: username}}
             - name: MONGO_PASSWORD

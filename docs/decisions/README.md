@@ -15,6 +15,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0009](0009-docker-compose-for-local-stack.md) | Run the local shop with Docker Compose (replaces the dev scripts) | Accepted |
 | [0010](0010-shop-on-kubernetes.md) | ShopVerse on Kubernetes: StatefulSets, Secrets script, ConfigMap, seed Job, NodePort, hardening | Accepted |
 | [0011](0011-load-generator.md) | Load generator: Locust, in-cluster, fast-forwarded daily curve | Accepted |
+| [0012](0012-metrics-stack.md) | Metrics: own RED middleware + kube-prometheus-stack (Helm 93.3.1) + PodMonitor + dashboards as code | Accepted |
 
 ## Template
 

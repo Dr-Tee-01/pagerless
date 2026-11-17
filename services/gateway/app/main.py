@@ -29,6 +29,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from app import metrics
 from app.ratelimit import Decision, RateLimiter
 from app.upstreams import Upstreams, UpstreamTimeout, UpstreamUnreachable
 
@@ -40,6 +41,7 @@ USER_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    metrics.start_server_from_env()  # /metrics on METRICS_PORT (Kubernetes only)
     app.state.upstreams = Upstreams()
     app.state.limiter = RateLimiter()
     yield
@@ -48,6 +50,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="gateway", lifespan=lifespan)
+metrics.install(app)  # RED metrics for every request (step 2.1)
 
 
 # ── plumbing ────────────────────────────────────────────────────────────────

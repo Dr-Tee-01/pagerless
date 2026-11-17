@@ -1,0 +1,74 @@
+# Settings for the kube-prometheus-stack Helm chart (pinned: 93.3.1), step 2.1.
+#   helm upgrade --install kps prometheus-community/kube-prometheus-stack --version 93.3.1 \
+#     -n observability -f k8s/observability/values.yaml      (scripts/k8s-up.sh does this)
+#
+# What the chart installs: Prometheus (+ the operator that manages it), Grafana with ready-made
+# Kubernetes dashboards, kube-state-metrics (Kubernetes objects as metrics: pod ready, restarts…),
+# node-exporter (machine metrics), and recording/alerting rules.
+
+# Alerts get routed in Phase 6, so no Alertmanager yet.
+alertmanager:
+  enabled: false
+
+# kind runs these control-plane parts bound to localhost, so Prometheus can't reach them:
+# scraping would only produce permanent "target down" noise.
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090              # kind maps it to http://localhost:8009
+  prometheusSpec:
+    scrapeInterval: 15s          # how often Prometheus visits every /metrics page
+    evaluationInterval: 15s
+    retention: 2d                # keep 2 days of history...
+    retentionSize: 1GB           # ...or 1 GB, whichever comes first (RAM/disk budget)
+    resources:
+      requests: {cpu: 100m, memory: 400Mi}
+      limits: {memory: 1Gi}
+    # Pick up PodMonitors/ServiceMonitors/rules from ANY namespace, without needing the
+    # Helm release label on them (our k8s/observability/podmonitor.yaml).
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+grafana:
+  admin:
+    existingSecret: grafana-admin  # created by scripts/k8s-secrets.sh (random password)
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 30300              # kind maps it to http://localhost:8008
+  grafana.ini:
+    auth.anonymous:              # local dev only: view dashboards without logging in
+      enabled: true
+      org_role: Viewer
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL       # load any ConfigMap labelled grafana_dashboard=1 as a dashboard
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 20m, memory: 24Mi}
+    limits: {memory: 64Mi}

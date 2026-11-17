@@ -33,13 +33,15 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: gateway
-          image: pagerless/gateway:0.1
+          image: pagerless/gateway:0.2
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
+            - {name: metrics, containerPort: 9102}   # scraped via the PodMonitor, not in any Service
           envFrom:
             - configMapRef: {name: shop-config}
           env:
+            - {name: METRICS_PORT, value: "9102"}   # /metrics for Prometheus (step 2.1)
             - name: REDIS_PASSWORD
               valueFrom: {secretKeyRef: {name: redis-credentials, key: password}}
             - name: REDIS_URL       # db 1 = rate-limit buckets (carts use db 0)

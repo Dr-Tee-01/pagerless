@@ -11,8 +11,16 @@ nodes:
     # 127.0.0.1 only: not reachable from your Wi-Fi network. (8080 is orderbook's, avoided.)
     # Port mappings can only be set when a cluster is CREATED.
     extraPortMappings:
-      - containerPort: 30080
+      - containerPort: 30080      # ShopVerse gateway      -> http://localhost:8007
         hostPort: 8007
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30300      # Grafana (step 2.1)     -> http://localhost:8008
+        hostPort: 8008
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30090      # Prometheus (step 2.1)  -> http://localhost:8009
+        hostPort: 8009
         listenAddress: "127.0.0.1"
         protocol: TCP
   - role: worker         # computer #1 where our apps will actually run

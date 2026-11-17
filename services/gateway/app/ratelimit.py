@@ -19,11 +19,15 @@ import os
 from dataclasses import dataclass
 
 import redis.asyncio as redis
+from prometheus_client import Counter
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from redis.exceptions import ConnectionError, RedisError, TimeoutError
 
 log = logging.getLogger("gateway.ratelimit")
+
+# Every decision the limiter makes (step 2.1). outcome: allowed / limited / fail_open
+DECISIONS = Counter("ratelimit_decisions_total", "Rate-limiter decisions", ["outcome"])
 
 TOKEN_BUCKET = """
 local capacity = tonumber(ARGV[1])
@@ -79,7 +83,9 @@ class RateLimiter:
             # FAIL-OPEN: if the limiter itself is broken, let traffic through rather than
             # taking the whole shop down. (ADR-0008 explains the trade-off.)
             log.warning("rate limiter unavailable, allowing request (fail-open): %s", exc)
+            DECISIONS.labels("fail_open").inc()
             return Decision(allowed=True, limit=self.capacity, remaining=None)
+        DECISIONS.labels("allowed" if int(allowed) else "limited").inc()
         return Decision(
             allowed=bool(int(allowed)),
             limit=self.capacity,

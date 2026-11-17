@@ -50,7 +50,7 @@ services:
   # A one-off JOB, not a server: fills the catalog if it's empty, then exits.
   seed:
     build: ./services/catalog
-    image: pagerless/catalog:0.2
+    image: pagerless/catalog:0.3
     command: ["python", "-m", "app.seed", "--count", "5000", "--if-empty"]
     environment:
       MONGO_URL: mongodb://mongo:27017
@@ -61,7 +61,7 @@ services:
 
   catalog:
     build: ./services/catalog
-    image: pagerless/catalog:0.2
+    image: pagerless/catalog:0.3
     environment:
       MONGO_URL: mongodb://mongo:27017
     depends_on:
@@ -80,7 +80,7 @@ services:
 
   cart:
     build: ./services/cart
-    image: pagerless/cart:0.1
+    image: pagerless/cart:0.2
     environment:
       REDIS_URL: redis://redis:6379/0
       CATALOG_URL: http://catalog:8000
@@ -100,7 +100,7 @@ services:
 
   gateway:
     build: ./services/gateway
-    image: pagerless/gateway:0.1
+    image: pagerless/gateway:0.2
     environment:
       CATALOG_URL: http://catalog:8000
       CART_URL: http://cart:8000

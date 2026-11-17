@@ -133,7 +133,7 @@ Run all of ShopVerse on the kind cluster: databases as StatefulSets with their o
 - "My environment script rebuilds the cluster and shop from nothing in about a minute. A clean-slate run caught a bug where an idempotency check could never return false; I replaced it with one I tested in both directions."
 
 ## ❓ Open questions / revisit later
-- **Why did customers get catalog's 503 instead of a 502** during the drain, although catalog's readiness probe failed 29 times? Investigate with metrics in Phase 2 (one possibility, unverified: traffic still reaching pods when no endpoint is ready).
+- ✅ **Answered in journal 010:** callers' keep-alive connection pools keep using already-open connections to not-ready pods; readiness only steers *new* connections. Original question: **Why did customers get catalog's 503 instead of a 502** during the drain, although catalog's readiness probe failed 29 times? Investigate with metrics in Phase 2 (one possibility, unverified: traffic still reaching pods when no endpoint is ready).
 - The StatefulSet `configured` message on every apply (a defaulted `volumeClaimTemplates` field?). Harmless, but noisy.
 - Spread pods automatically after a drain (`topologySpreadConstraints` or the descheduler).
 - Rate-limit and cart data are lost when the cluster is recreated (expected); add a backup/restore scenario later.

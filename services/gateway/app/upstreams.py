@@ -7,8 +7,17 @@ An upstream's own errors (404, 409, 503…) are passed through unchanged.
 """
 
 import os
+import time
 
 import httpx2
+from prometheus_client import Counter, Histogram
+
+# How the gateway's calls to each upstream went (step 2.1). outcome: 2xx/3xx/4xx/5xx/timeout/unreachable
+UPSTREAM_REQUESTS = Counter("upstream_requests_total", "Calls from the gateway to an upstream", ["upstream", "outcome"])
+UPSTREAM_DURATION = Histogram(
+    "upstream_request_duration_seconds", "Time the upstream took to answer", ["upstream"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+)
 
 SERVICES = {
     "catalog": ("CATALOG_URL", "http://localhost:8001"),
@@ -47,12 +56,19 @@ class Upstreams:
         content: bytes | None = None,
         headers: dict[str, str] | None = None,
     ) -> httpx2.Response:
+        started = time.perf_counter()
         try:
-            return await self._clients[service].request(method, path, params=params, content=content, headers=headers)
+            response = await self._clients[service].request(method, path, params=params, content=content, headers=headers)
         except httpx2.TimeoutException as exc:
+            UPSTREAM_REQUESTS.labels(service, "timeout").inc()
             raise UpstreamTimeout(service) from exc
         except httpx2.HTTPError as exc:  # ConnectError and friends
+            UPSTREAM_REQUESTS.labels(service, "unreachable").inc()
             raise UpstreamUnreachable(service, type(exc).__name__) from exc
+        finally:
+            UPSTREAM_DURATION.labels(service).observe(time.perf_counter() - started)
+        UPSTREAM_REQUESTS.labels(service, f"{response.status_code // 100}xx").inc()
+        return response
 
     async def aclose(self) -> None:
         for client in self._clients.values():

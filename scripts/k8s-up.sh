@@ -7,7 +7,8 @@
 #   3. load every image into the worker nodes                    (public ones via a single-platform archive)
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
 #   5. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
-#      + the fake shoppers                                       kubectl apply -k k8s/loadgen
+#   6. Prometheus + Grafana (Helm), our PodMonitor + dashboard,   k8s/observability
+#      then the fake shoppers                                    kubectl apply -k k8s/loadgen
 #
 # Usage:  ./scripts/k8s-up.sh            then open http://localhost:8007/status
 set -euo pipefail
@@ -15,6 +16,7 @@ cd "$(dirname "$0")/.."
 
 CLUSTER=pagerless
 WORKERS=pagerless-worker,pagerless-worker2
+KPS_VERSION=93.3.1   # kube-prometheus-stack chart, pinned (step 2.1)
 PLATFORM="linux/$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -38,19 +40,19 @@ on_all_workers() {
   done
 }
 
-step "1/5 cluster"
+step "1/6 cluster"
 if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
   echo "kind cluster '$CLUSTER' already exists"
 else
   kind create cluster --config k8s/kind-cluster.yaml
 fi
 
-step "2/5 build images"
+step "2/6 build images"
 docker compose build --quiet
 docker build --quiet -t pagerless/loadgen:0.1 services/loadgen >/dev/null   # fake shoppers (step 1.6)
 IMAGES=$(printf '%s\n' $(docker compose config --images) pagerless/loadgen:0.1 | sort -u)
 
-step "3/5 load images into $WORKERS"
+step "3/6 load images into $WORKERS"
 for img in $IMAGES; do
   if on_all_workers "$img"; then
     echo "  $img: already on the nodes"
@@ -72,10 +74,10 @@ for img in $IMAGES; do
   echo "  $img: loaded"
 done
 
-step "4/5 secrets"
+step "4/6 secrets"
 ./scripts/k8s-secrets.sh
 
-step "5/5 apply the shop"
+step "5/6 apply the shop"
 kubectl apply -k k8s/shop
 kubectl -n shop rollout status statefulset/mongo --timeout=300s
 kubectl -n shop rollout status statefulset/redis --timeout=180s
@@ -84,9 +86,17 @@ for d in catalog cart gateway; do
   kubectl -n shop rollout status "deployment/$d" --timeout=300s
 done
 
+step "6/6 observability (Prometheus + Grafana) and shoppers"
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
+helm repo update prometheus-community >/dev/null
+helm upgrade --install kps prometheus-community/kube-prometheus-stack --version "$KPS_VERSION" \
+  --namespace observability --create-namespace -f k8s/observability/values.yaml --wait --timeout 15m
+python3 k8s/observability/dashboards/build_shopverse.py >/dev/null   # regenerate dashboard JSON
+kubectl apply -k k8s/observability                                  # PodMonitor + ShopVerse dashboard
+
 # Fake shoppers, day-shaped traffic (step 1.6). Pause them: kubectl -n loadgen scale deploy/loadgen --replicas=0
 kubectl apply -k k8s/loadgen
 kubectl -n loadgen rollout status deployment/loadgen --timeout=120s
 
-printf '\nShopVerse is up:  http://localhost:8007/status   (shoppers: kubectl -n loadgen logs deploy/loadgen --tail=-1 | grep summary)\n'
+printf '\nShopVerse:   http://localhost:8007/status\nGrafana:     http://localhost:8008/d/shopverse   (view without login)\nPrometheus:  http://localhost:8009\nShoppers:    kubectl -n loadgen logs deploy/loadgen --tail=-1 | grep summary\n'
 curl -s localhost:8007/status; echo

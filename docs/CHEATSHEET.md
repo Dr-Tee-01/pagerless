@@ -124,8 +124,24 @@ kubectl -n playground port-forward svc/hello 8000:80   # reach the Service from 
 docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' $(docker ps --filter name=pagerless -q)
 ```
 
-## Helm
-*(added in step 2.1)*
+## Helm (step 2.1)
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm search repo prometheus-community/kube-prometheus-stack --versions | head   # available versions
+helm upgrade --install kps prometheus-community/kube-prometheus-stack --version 93.3.1 \
+  -n observability -f k8s/observability/values.yaml --wait --timeout 15m       # install or upgrade
+helm list -A                          # releases in every namespace
+helm get values kps -n observability  # what we set
+helm history kps -n observability     # revisions
+helm rollback kps 1 -n observability  # back to revision 1
+helm uninstall kps -n observability
+```
+
+## Observability URLs (step 2.1)
+- Grafana dashboard: http://localhost:8008/d/shopverse (view without login). Admin password: `kubectl -n observability get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d`
+- Prometheus: http://localhost:8009 (Graph tab for PromQL; Status → Targets)
+- Edit the dashboard: change `k8s/observability/dashboards/build_shopverse.py`, then `python3 k8s/observability/dashboards/build_shopverse.py && kubectl apply -k k8s/observability`
 
 ## MongoDB (step 1.1)
 ```bash
@@ -307,8 +323,22 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Chaos Mesh
 *(added in step 3.1)*
 
-## PromQL (Prometheus queries)
-*(added in step 2.1)*
+## PromQL (step 2.1)
+```promql
+sum by (app) (rate(http_requests_total[1m]))                                    # requests/s per service
+sum by (app, status) (rate(http_requests_total{status=~"5.."}[1m]))              # 5xx/s
+100 * sum(rate(http_requests_total{app="gateway",status=~"5.."}[5m])) / sum(rate(http_requests_total{app="gateway"}[5m])) or vector(0)
+histogram_quantile(0.95, sum by (le, app) (rate(http_request_duration_seconds_bucket[5m]))) * 1000   # p95 ms
+sum by (upstream, outcome) (rate(upstream_requests_total[1m]))                  # gateway → catalog/cart
+sum by (outcome) (rate(ratelimit_decisions_total[1m]))                          # allowed / limited / fail_open
+sum by (app, dependency) (rate(dependency_errors_total[1m]))                    # mongo / redis / catalog failures
+100 * sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="shop",container!=""}[1m]))
+    / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="shop",container!=""}[1m]))       # CPU throttled %
+sum by (pod) (kube_pod_container_status_restarts_total{namespace="shop"})       # restarts
+up{namespace="shop"} == 0                                                        # targets Prometheus can't scrape
+count(http_requests_total)                                                       # cardinality check
+```
+From the terminal: `curl -s 'localhost:8009/api/v1/query' --data-urlencode 'query=<PromQL>'`
 
 ## LogQL (Loki queries)
 *(added in step 2.2)*

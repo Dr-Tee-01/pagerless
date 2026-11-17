@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
-from app import db
+from app import db, metrics
 from app.models import Product, ProductIn, ProductUpdate
 
 log = logging.getLogger("catalog")
@@ -29,6 +29,7 @@ log = logging.getLogger("catalog")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Runs once at startup (before the first request) and once at shutdown.
+    metrics.start_server_from_env()  # /metrics on METRICS_PORT (Kubernetes only)
     db.connect()
     try:
         await db.ensure_indexes()
@@ -41,12 +42,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="catalog", lifespan=lifespan)
+metrics.install(app)  # RED metrics for every request (step 2.1)
 
 
 @app.exception_handler(PyMongoError)
 async def database_error(request: Request, exc: PyMongoError) -> JSONResponse:
     # Any database failure becomes a clear "503 Service Unavailable" instead of a crash (500).
     log.error("database error on %s %s: %s", request.method, request.url.path, exc)
+    metrics.DEPENDENCY_ERRORS.labels("mongo", type(exc).__name__).inc()
     return JSONResponse(status_code=503, content={"detail": "database unavailable"})
 
 

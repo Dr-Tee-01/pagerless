@@ -1,0 +1,18 @@
+# Tells Prometheus: "scrape port `metrics` (9102) on every catalog, cart and gateway pod, every 15 s".
+# A PodMonitor scrapes pods directly, so the metrics port doesn't need to be in any Service,
+# and isn't reachable through the shop's front door (NodePort 30080).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: shopverse
+  namespace: shop
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [catalog, cart, gateway]
+  podTargetLabels: [app]      # copy the pod's `app` label onto every series: app="catalog" etc.
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s

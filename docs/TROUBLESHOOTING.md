@@ -59,6 +59,11 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 1.6 | `kubectl logs -l app=gateway` shows only a few lines | With `-l`, kubectl defaults to `--tail=10` per pod | Add `--tail=-1` |
 | 2026-11-17 | 1.6 | Right after `rollout status` says done, a request still shows the OLD setting | Old pods keep serving during their preStop sleep until traffic moves away | Wait a few seconds before verifying a rollout |
 | 2026-11-17 | 1.6 | Blocked: `sleep N` followed by other commands | The harness blocks long foreground sleeps | Wait for a condition: `until <check>; do sleep 2; done` |
+| 2026-11-17 | 2.1 | Grafana stat shows "No data" when nothing is wrong | Query returns no series (e.g. no 5xx at all) | Append `or vector(0)` |
+| 2026-11-17 | 2.1 | "Pods not ready" > 0 while everything works | Completed Job pods are never ready | Count Running-and-not-ready + Pending (see `build_shopverse.py`) |
+| 2026-11-17 | 2.1 | A pod is NotReady but still receives requests | Callers' keep-alive connections; readiness only steers new connections | Expected behaviour (journal 010). Limit connection lifetime if it matters |
+| 2026-11-17 | 2.1 | Prometheus targets permanently down (etcd, scheduler, controller-manager, kube-proxy) on kind | Bound to localhost inside kind | Disabled in `k8s/observability/values.yaml` |
+| 2026-11-17 | 2.1 | Our pods missing from Prometheus targets | PodMonitor selector/port name mismatch, or `METRICS_PORT` unset | Port must be named `metrics`, pods labelled `app`; check `curl localhost:8009/api/v1/targets` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?
