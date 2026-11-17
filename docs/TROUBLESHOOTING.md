@@ -100,6 +100,11 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 4.1 | `uv add httpx2` → `Expected a Python module at: src/pagerless/__init__.py` | `uv_build` builds the package to install it; the package file was missing | Create `src/pagerless/__init__.py` first |
 | 2026-11-17 | 4.1 | `SyntaxError: f-string expression part cannot include a backslash` | macOS `python3` is 3.9; backslashes in f-string expressions need 3.12 | Build the string outside the f-string, or run with `uv run` (3.12) |
 | 2026-11-17 | 4.1 | `GEMINI_API_KEY is not set (put it in .env, never in code)` | No `.env` at the repo root, or the variable missing | `cp .env.example .env`, fill in the key (`chmod 600 .env`) |
+| 2026-11-17 | 4.2 | Agent's events show `PodChaos sb-… Applied` / `FinalizerInited` | Chaos Mesh records events about its experiment objects in the target namespace (`shop`) | Events tool uses `fieldSelector=involvedObject.apiVersion!=chaos-mesh.org/v1alpha1` and filters again |
+| 2026-11-17 | 4.2 | `chaos-daemon-…` pods in a `max by (pod) (…)` metric result | `by (pod)` drops the `namespace` label, so a namespace filter can't see it | Drop series with any label value containing "chaos"; refuse chaos queries |
+| 2026-11-17 | 4.2 | Tool result `{"truncated": true, "partial": "{…"}` (broken JSON) | Text cut at the 6,000-char cap | `shrink()` halves the longest list instead |
+| 2026-11-17 | 4.2 | httpx2 `DeprecationWarning: verify=<str> is deprecated` | Passing a CA file path to `verify=` | `verify=ssl.create_default_context(cafile=path)` |
+| 2026-11-17 | 4.2 | `Kubernetes API 403: secrets is forbidden: User "system:serviceaccount:pagerless:pagerless-agent"…` | **Expected**: the agent is read-only by design | Nothing to fix; if a real tool needs more, change `k8s/pagerless/rbac.yaml` and review ADR-0019 |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

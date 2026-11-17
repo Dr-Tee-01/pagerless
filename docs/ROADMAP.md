@@ -63,7 +63,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **4.1 LLM fundamentals** → [journal](journal/016-llm-fundamentals.md) | Tokens, tool calling, structured output, provider abstraction | LLM client that can switch providers (Gemini API + mock; Ollama later, ADR-0018) | Same prompt works with both providers |
-| ⬜ | **4.2 Agent tools** | Kubernetes RBAC (read-only ServiceAccount), PromQL & LogQL from code | Tools: `query_metrics`, `search_logs`, `get_pods`, `get_deploy_history` | Each tool returns correct data in isolation |
+| ✅ | **4.2 Agent tools** → [journal](journal/017-agent-tools.md) | Kubernetes RBAC (read-only ServiceAccount), PromQL & LogQL from code | Tools: `query_metrics`, `search_logs`, `get_pods`, `get_deploy_history` | Each tool returns correct data in isolation |
 | ⬜ | **4.3 Investigation loop** | Agent loops, hypotheses, evidence, confidence | Agent that writes a root-cause report | Correct root cause for 3 scenario types |
 | ⬜ | **4.4 First eval** | Why evals matter; accuracy vs ground truth | Script: inject → wait → compare agent's answer to ground truth | Accuracy number printed for 10 runs |
 

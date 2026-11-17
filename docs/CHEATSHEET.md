@@ -335,6 +335,20 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Agent identity & tools (step 4.2)
+```bash
+kubectl apply -k k8s/pagerless                                   # ServiceAccount + read-only RBAC (k8s-up.sh does it)
+kubectl auth can-i list pods -n shop --as=system:serviceaccount:pagerless:pagerless-agent      # yes
+kubectl auth can-i get secrets -n shop --as=system:serviceaccount:pagerless:pagerless-agent    # no
+kubectl auth can-i --list -n shop --as=system:serviceaccount:pagerless:pagerless-agent         # everything it may do
+kubectl -n pagerless create token pagerless-agent --duration=1h  # a short-lived token (NEVER print/commit it)
+kubectl -n shop get events --field-selector 'involvedObject.apiVersion!=chaos-mesh.org/v1alpha1'
+cd pagerless && uv run python -m pagerless.tools list            # the 5 tools
+uv run python -m pagerless.tools get_deploy_history '{"service": "catalog"}'
+uv run python -m pagerless.tools query_metrics '{"promql": "sum by (app) (rate(http_requests_total{namespace=\"shop\"}[1m]))", "minutes": 10}'
+uv run python -m pagerless.tools search_logs '{"service": "catalog", "level": "ERROR", "minutes": 60}'
+```
+
 ## LLM client (step 4.1): from `pagerless/`
 ```bash
 uv run python -m pagerless.llm ask "What is CrashLoopBackOff?"   # text + tokens + latency (spends 1 free request)
