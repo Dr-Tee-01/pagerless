@@ -19,6 +19,7 @@ class Request:
     system: str | None
     tools: list | None
     response_schema: dict | None
+    tool_choice: str = "auto"
 
 
 def text(t: str, model: str = "mock") -> Response:
@@ -41,8 +42,9 @@ class MockClient:
         self.script = list(script)
         self.requests: list[Request] = []
 
-    def complete(self, messages, *, system=None, tools=None, response_schema=None, max_output_tokens=1024) -> Response:
-        req = Request(list(messages), system, tools, response_schema)
+    def complete(self, messages, *, system=None, tools=None, response_schema=None, max_output_tokens=1024,
+                 tool_choice="auto") -> Response:
+        req = Request(list(messages), system, tools, response_schema, tool_choice)
         self.requests.append(req)
         if not self.script:
             raise LLMError("MockClient: script exhausted (the code under test made more calls than expected)")

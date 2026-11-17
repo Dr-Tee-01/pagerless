@@ -32,3 +32,6 @@ bench/results/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Agent investigation reports (step 4.3): local output
+pagerless/reports/

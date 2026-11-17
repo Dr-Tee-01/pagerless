@@ -72,13 +72,17 @@ def test_deploy_history_is_newest_first_and_marks_current():
                 "spec": {"replicas": 0, "template": {"spec": {"containers": [{"image": image}]}}}, "status": {}}
     dep = {"metadata": {"annotations": {k8s.REVISION: "7"}}, "spec": {"replicas": 2},
            "status": {"updatedReplicas": 2, "availableReplicas": 2,
-                      "conditions": [{"type": "Progressing", "status": "True", "reason": "NewReplicaSetAvailable"}]}}
+                      "conditions": [{"type": "Progressing", "status": "True", "reason": "NewReplicaSetAvailable",
+                                      "lastUpdateTime": ago(60)}]}}
     api = fake_kube({"/apis/apps/v1/namespaces/shop/deployments/catalog": dep,
                      "/apis/apps/v1/namespaces/shop/replicasets": {"items": [rs(5, "c:0.9", "release 0.9"),
                                                                             rs(7, "c:0.9.2", "release 0.9.2")]}})
     out = k8s.get_deploy_history(api, "catalog")
     assert [(r["revision"], r["current"]) for r in out["releases"]] == [(7, True), (5, False)]
     assert out["conditions"]["Progressing"] == "True (NewReplicaSetAvailable)"
+    # the reused ReplicaSet is 700 s old, but the rollout changed 60 s ago (journal 018)
+    assert out["releases"][0]["first_created_s_ago"] >= 699 and 59 <= out["rollout"]["last_change_s_ago"] <= 62
+    assert (out["rollout"]["previous_image"], out["rollout"]["previous_revision"]) == ("c:0.9", 5)
 
 
 def test_unknown_service_is_refused_before_any_request():

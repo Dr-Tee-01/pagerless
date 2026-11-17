@@ -104,11 +104,13 @@ def search_logs(service: str, contains: str | None = None, level: str | None = N
     with _http(transport) as http:
         lines_r = http.get(f"{LOKI}/query_range", params={"query": selector + pipeline, "limit": limit,
                                                            "direction": "backward", **window})
-        top_q = f"topk(8, sum by (msg) (count_over_time({selector}{pipeline} | json [{minutes}m])))"
+        # Group by message with ids replaced by <id>: access-log messages contain product ids, and
+        # grouping by the raw message hit Loki's 500-series limit (journal 018).
+        normalise = ('| label_format msg=`{{ regexReplaceAll "[0-9a-f]{24}" .msg "<id>" }}`')
+        top_q = f"topk(8, sum by (msg) (count_over_time({selector}{pipeline} | json {normalise} [{minutes}m])))"
         top_r = http.get(f"{LOKI}/query", params={"query": top_q, "time": str(end)})
-    for r in (lines_r, top_r):
-        if r.status_code != 200:
-            raise ObserveError(f"Loki: HTTP {r.status_code}: {r.text[:300]}")
+    if lines_r.status_code != 200:
+        raise ObserveError(f"Loki: HTTP {lines_r.status_code}: {lines_r.text[:300]}")
     lines = []
     for stream in lines_r.json()["data"]["result"]:
         pod = stream["stream"].get("pod")
@@ -125,8 +127,12 @@ def search_logs(service: str, contains: str | None = None, level: str | None = N
                 line["exception"] = d["exception"].strip().splitlines()[-1][:200]   # just "ErrorType: message"
             lines.append(line)
     lines.sort(key=lambda x: x.get("ts") or "", reverse=True)
-    top = [{"msg": (t["metric"].get("msg") or "")[:160], "count": int(float(t["value"][1]))}
-           for t in top_r.json()["data"]["result"]]
-    top.sort(key=lambda t: -t["count"])
+    top: list[dict] = []
+    if top_r.status_code == 200:
+        top = [{"msg": (t["metric"].get("msg") or "")[:160], "count": int(float(t["value"][1]))}
+               for t in top_r.json()["data"]["result"]]
+        top.sort(key=lambda t: -t["count"])
+    else:                                    # the summary is a bonus: still return the lines
+        top = [{"msg": f"(summary unavailable: Loki HTTP {top_r.status_code}; filter by level or text)", "count": 0}]
     return {"service": service, "minutes": minutes, "filter": {"contains": contains, "level": level},
             "most_common_messages": top, "lines": lines[:limit]}

@@ -105,6 +105,10 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 4.2 | Tool result `{"truncated": true, "partial": "{…"}` (broken JSON) | Text cut at the 6,000-char cap | `shrink()` halves the longest list instead |
 | 2026-11-17 | 4.2 | httpx2 `DeprecationWarning: verify=<str> is deprecated` | Passing a CA file path to `verify=` | `verify=ssl.create_default_context(cafile=path)` |
 | 2026-11-17 | 4.2 | `Kubernetes API 403: secrets is forbidden: User "system:serviceaccount:pagerless:pagerless-agent"…` | **Expected**: the agent is read-only by design | Nothing to fix; if a real tool needs more, change `k8s/pagerless/rbac.yaml` and review ADR-0019 |
+| 2026-11-17 | 4.3 | Loki `HTTP 400: maximum number of series (500) reached for a single query` | `sum by (msg)` over access logs whose messages contain product ids | Normalise ids with `label_format msg=… regexReplaceAll "[0-9a-f]{24}"`; don't also replace status codes |
+| 2026-11-17 | 4.3 | Agent says a release is hours old although it went out a minute ago | Re-releasing an identical template reuses the old ReplicaSet (creation time unchanged) | Use the Deployment's `Progressing` condition `lastUpdateTime` (`rollout.last_change_s_ago`) |
+| 2026-11-17 | 4.3 | Agent cites errors that the current fault can't cause | Evidence left over from the previous scenario inside the tools' look-back windows | Time-window rule in the prompt; space runs ≥ 15 min |
+| 2026-11-17 | 4.3 | Network fault ended mid-investigation | Chaos Mesh `duration` (60-120 s) is separate from the runner's observe time | `runner run … --observe N` also sets the duration |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

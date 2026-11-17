@@ -61,10 +61,13 @@ def wait_until_injected(kind: str, name: str, timeout: int = 60) -> list[str]:
 class ChaosFault:
     """Inject = create a Chaos Mesh object; remove = delete it."""
 
-    def __init__(self, scenario: Scenario, run_id: str):
+    def __init__(self, scenario: Scenario, run_id: str, observe: int | None = None):
         self.manifest = scenario.manifest(run_id)
+        if observe is not None and "duration" in self.manifest["spec"]:
+            # Keep the fault for the whole observation (e.g. while an agent investigates, step 4.3).
+            self.manifest["spec"] = {**self.manifest["spec"], "duration": f"{observe}s"}
         self.kind, self.name = scenario.chaos_kind, self.manifest["metadata"]["name"]
-        self.record = {"kind": self.kind, "namespace": NS, "name": self.name, "spec": scenario.spec}
+        self.record = {"kind": self.kind, "namespace": NS, "name": self.name, "spec": self.manifest["spec"]}
 
     def check_baseline(self) -> None:
         pass
@@ -104,9 +107,12 @@ class DeployFault:
             k8s.rollback(self.s.deployment, NS, self.previous_revision)
 
 
-def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldown: int = 120, log=print) -> dict:
+def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldown: int = 120,
+                 observe: int | None = None, log=print) -> dict:
+    """observe: seconds to keep the fault before removing it (default: the scenario's own observe_seconds).
+    Chaos Mesh faults with a `duration` still end by themselves when that runs out."""
     run_id = uuid.uuid4().hex
-    fault = DeployFault(scenario, run_id) if isinstance(scenario, BadDeploy) else ChaosFault(scenario, run_id)
+    fault = DeployFault(scenario, run_id) if isinstance(scenario, BadDeploy) else ChaosFault(scenario, run_id, observe)
     log(f"▶ run {run_id[:8]}  scenario={scenario.name}")
 
     before = wait_for_steady_state(log=log)
@@ -143,7 +149,7 @@ def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldo
         with store.ground_truth_collection() as gt:
             gt.update_one({"run_id": run_id}, {"$set": {"status": "injected", "targets": targets,
                                                         "timeline.injected_at": utc(injected_at)}})
-        time.sleep(scenario.observe_seconds)
+        time.sleep(observe if observe is not None else scenario.observe_seconds)
     except Exception as exc:  # noqa: BLE001 - record any failure in the answer key, then clean up
         with store.ground_truth_collection() as gt:
             gt.update_one({"run_id": run_id}, {"$set": {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}})

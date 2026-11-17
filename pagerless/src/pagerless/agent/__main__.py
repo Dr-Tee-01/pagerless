@@ -1,0 +1,51 @@
+"""Run one investigation against the live cluster (step 4.3). From `pagerless/`:
+
+  uv run python -m pagerless.agent "gateway 5xx rate above 1% for 2 minutes"
+  uv run python -m pagerless.agent --max-steps 6 "catalog p95 latency above 1 s"
+
+Spends free-tier LLM quota (~5-12 requests per investigation). The report is printed and saved to
+pagerless/reports/<time>.json (git-ignored).
+"""
+
+import argparse
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from pagerless.agent.investigate import investigate
+from pagerless.llm import from_env
+from pagerless.tools.registry import Toolbox
+
+REPORTS = Path(__file__).resolve().parents[3] / "reports"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="python -m pagerless.agent")
+    p.add_argument("alert", help="what fired, in plain words")
+    p.add_argument("--max-steps", type=int, default=10)
+    args = p.parse_args()
+
+    llm = from_env(log=lambda m: print(f"   ⚠️ {m}"))
+    print(f"🔎 investigating with {llm.name}\n   alert: {args.alert}")
+    inv = investigate(llm, Toolbox.for_agent(), args.alert, max_steps=args.max_steps)
+
+    print(f"\n⏹  {inv.stop_reason or 'stopped'} after {len(inv.steps)} tool calls, {inv.model_calls} model calls, "
+          f"{inv.duration_s}s; tokens in={inv.input_tokens} out={inv.output_tokens} thinking={inv.thinking_tokens}; "
+          f"models {inv.models}")
+    if inv.report:
+        r = inv.report
+        print(f"\n📋 {r['fault_type']} → {r['root_cause_service']}  ({r['root_cause_component']})  confidence {r['confidence']}")
+        print(f"   {r['summary']}")
+        for e in r.get("evidence", []):
+            print(f"   • {e}")
+        for x in r.get("ruled_out", []):
+            print(f"   ✗ {x}")
+        print(f"   fix: {r['suggested_fix']}")
+    REPORTS.mkdir(exist_ok=True)
+    path = REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    path.write_text(json.dumps(inv.to_dict(), indent=1, default=str))
+    print(f"\n💾 {path.relative_to(REPORTS.parents[1])}")
+
+
+if __name__ == "__main__":
+    main()
