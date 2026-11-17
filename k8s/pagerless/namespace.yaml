@@ -1,0 +1,6 @@
+# Namespace for Pagerless itself (the agent; later the detectors, remediator, dashboard).
+# NOT annotated chaos-mesh.org/inject: chaos experiments can't target it (step 3.1 fence).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pagerless

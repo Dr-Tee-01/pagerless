@@ -5,7 +5,8 @@ The product: detects problems, finds root causes, fixes them safely, writes post
 | Module | Phase |
 |---|---|
 | `llm/` (swappable LLM client, ADR-0003/0018): Gemini REST, mock, fallback chain ✅ | 4.1 |
-| `agent/` + `tools/` (investigation loop) | 4.2–4.3, 7 |
+| `tools/` (5 read-only tools as ServiceAccount `pagerless-agent`, ADR-0019) ✅ | 4.2 |
+| `agent/` (investigation loop) | 4.3, 7 |
 | `detectors/` (ML anomaly detection) | 6.1–6.3 |
 | `correlator/` (alerts → incidents) | 6.4 |
 | `remediator/` (safe actions + guardrails) | 8 |
@@ -18,3 +19,5 @@ uv run python -m pagerless.llm ask "What is CrashLoopBackOff?"   # also: tools, 
 uv run pytest -q                                                 # offline; PAGERLESS_LIVE_LLM=1 … -k live for one real call
 ```
 Settings live in the repo-root `.env` (copy `.env.example`): `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODELS`.
+
+Try a tool exactly as the agent sees it: `uv run python -m pagerless.tools get_pods '{"service": "catalog"}'` (`list` shows all five).

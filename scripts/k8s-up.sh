@@ -8,6 +8,7 @@
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
 #   5. platform FIRST: Prometheus + Grafana, Loki + Alloy, Tempo, Chaos Mesh (Helm), PodMonitor + dashboard
 #   6. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
+#      + the agent's read-only ServiceAccount + RBAC             kubectl apply -k k8s/pagerless
 #   7. the fake shoppers                                         kubectl apply -k k8s/loadgen
 #
 # Usage:  ./scripts/k8s-up.sh            then open http://localhost:8007/status
@@ -118,6 +119,7 @@ step "6/7 apply the shop"
 # delete the old Job and let apply create a fresh one.
 kubectl -n shop delete job seed --ignore-not-found
 kubectl apply -k k8s/shop
+kubectl apply -k k8s/pagerless   # the agent's read-only identity (step 4.2)
 kubectl -n shop rollout status statefulset/mongo --timeout=300s
 kubectl -n shop rollout status statefulset/redis --timeout=180s
 kubectl -n shop wait job/seed --for=condition=complete --timeout=300s

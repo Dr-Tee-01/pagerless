@@ -1,0 +1,67 @@
+# The agent's identity and its READ-ONLY permissions (step 4.2, ADR-0019).
+#
+# RBAC only ALLOWS; there is no "deny". What's left out is what the agent can't do:
+#   - no write verbs (create/update/patch/delete): diagnose only until Phase 8's guardrails
+#   - no Secrets (passwords), no pods/exec (would show BUILD_VARIANT: the bad-release answer)
+#   - no chaos-mesh.org resources (their spec describes the injected fault: the answer key)
+#   - namespace `shop` only (plus nodes): not chaos, observability, loadgen, kube-system
+# Check it:  kubectl auth can-i --list --as=system:serviceaccount:pagerless:pagerless-agent -n shop
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pagerless-agent
+  namespace: pagerless
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole                      # a reusable list of permissions; WHERE it applies is the binding's job
+metadata:
+  name: pagerless-agent-read
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, events, services, endpoints, configmaps]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding                      # applies the ClusterRole inside ONE namespace: shop
+metadata:
+  name: pagerless-agent-read
+  namespace: shop
+subjects:
+  - kind: ServiceAccount
+    name: pagerless-agent
+    namespace: pagerless
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pagerless-agent-read
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pagerless-agent-nodes
+rules:
+  - apiGroups: [""]
+    resources: [nodes]                 # node pressure / NotReady is a legitimate root cause
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pagerless-agent-nodes
+subjects:
+  - kind: ServiceAccount
+    name: pagerless-agent
+    namespace: pagerless
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pagerless-agent-nodes

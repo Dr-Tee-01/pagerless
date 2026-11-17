@@ -24,6 +24,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [16](16-ground-truth-and-scenarios.md) | Ground truth: scenario lifecycle, steady-state gate, jitter, answer-key vocabulary, keeping it secret | 3.2 |
 | [17](17-rollouts-and-rollbacks.md) | Rollouts & rollbacks: revisions = ReplicaSets, rolling-update maths, stuck rollouts, change-cause, OOMKilled, StatefulSet forced rollback | 3.3 |
 | [18](18-llm-fundamentals.md) | LLM fundamentals: tokens, statelessness, tool calling, structured output, quotas & retries, provider abstraction | 4.1 |
+| [19](19-rbac-and-agent-tools.md) | RBAC & agent tools: ServiceAccounts, allow-only roles, `auth can-i`, leak paths RBAC doesn't cover, tool design for models | 4.2 |
 
 ## Coming up (in roadmap order)
 
