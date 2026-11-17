@@ -21,6 +21,11 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 0.3 | A few requests fail during every rolling update | SIGTERM and removal from Service endpoints happen at the same time | Add `lifecycle.preStop.sleep.seconds: 5` to the container |
 | 2026-11-17 | 0.3 | Pod `ImagePullBackOff` / `ErrImagePull`; `rollout status` → `timed out waiting for the condition` | Image tag doesn't exist, or wasn't loaded into kind | Check the tag; `kind load docker-image <img> --name pagerless`; to recover now: `kubectl rollout undo deployment/<name>` |
 | 2026-11-17 | 0.3 | `rollout undo` warns about `last-applied-configuration` | Rollback changed the cluster but not your YAML file | Make the YAML file match the rolled-back state before the next `kubectl apply` |
+| 2026-11-17 | 1.1 | `ModuleNotFoundError: No module named 'tomllib'` | Ran macOS's Python 3.9 (`python3`) instead of the project's 3.12 | Use `uv run python …` for anything project-related |
+| 2026-11-17 | 1.1 | catalog `/ready` → `database unreachable` when run **in a container** (works on the Mac) | `localhost` inside a container is the container itself | Put both on a Docker network (`shop-net`) and use `MONGO_URL=mongodb://shop-mongo:27017` |
+| 2026-11-17 | 1.1 | catalog `/products` → 503 `database unavailable` (log: `Connect call failed ('127.0.0.1', 27017)`) | MongoDB is stopped | `./scripts/dev-mongo.sh`. catalog reconnects by itself |
+| 2026-11-17 | 1.1 | catalog tests fail with connection errors | Tests use the real dev MongoDB | Start it first: `./scripts/dev-mongo.sh` |
+| 2026-11-17 | 1.1 | Recreating the Mongo container took >2 min | Unconfirmed (Mac may have paused) | Usually a few seconds; check `docker logs shop-mongo` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

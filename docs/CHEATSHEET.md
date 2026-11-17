@@ -127,8 +127,51 @@ docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' $(docker ps --filte
 ## Helm
 *(added in step 2.1)*
 
-## MongoDB (mongosh)
-*(added in step 1.1)*
+## MongoDB (step 1.1)
+```bash
+./scripts/dev-mongo.sh                   # start dev MongoDB (volume + shop-net + memory cap)
+./scripts/dev-mongo.sh stop              # stop it (data kept)
+docker exec -it shop-mongo mongosh shop  # interactive Mongo shell on the "shop" database
+
+# one-off queries from the Mac
+docker exec shop-mongo mongosh shop --quiet --eval 'db.products.countDocuments()'
+docker exec shop-mongo mongosh shop --quiet --eval 'printjson(db.products.findOne())'
+docker exec shop-mongo mongosh shop --quiet --eval 'db.products.getIndexes()'
+docker exec shop-mongo mongosh shop --quiet --eval 'printjson(db.products.stats().totalIndexSize)'
+```
+Inside `mongosh`:
+```js
+db.products.find({category: "books"}).sort({price_cents: 1}).limit(5)
+db.products.find({$text: {$search: "kettle"}})
+db.products.find({category: "books"}).explain("executionStats")   // IXSCAN or COLLSCAN? docs examined?
+db.products.find({...}).hint({$natural: 1})                       // force a collection scan (for comparison)
+db.products.aggregate([{$group: {_id: "$category", n: {$sum: 1}}}])
+db.products.createIndex({stock: 1})                               // add an index
+db.products.dropIndex("stock_1")                                  // remove it
+```
+
+## catalog service (step 1.1)
+```bash
+cd services/catalog
+uv run python -m app.seed --count 5000   # reset + insert fake products + create indexes
+uv run uvicorn app.main:app --port 8001  # run locally (needs dev Mongo)
+uv run pytest -q                         # integration tests (needs dev Mongo; uses catalog_test DB)
+curl 'localhost:8001/products?category=books&max_price=30000&limit=5'
+curl 'localhost:8001/products?q=headphones'
+curl localhost:8001/categories
+docker build -t pagerless/catalog:0.1 .
+docker run -d --name catalog --network shop-net -p 8003:8000 -e MONGO_URL=mongodb://shop-mongo:27017 pagerless/catalog:0.1
+```
+
+## Docker volumes & networks (step 1.1)
+```bash
+docker volume ls                          # list volumes
+docker volume inspect shop-mongo-data     # details (where the data lives)
+docker network create shop-net            # a network where containers find each other by name
+docker network connect shop-net shop-mongo   # attach a running container
+docker network inspect shop-net --format '{{range .Containers}}{{.Name}} {{end}}'   # who's on it
+docker exec catalog getent hosts shop-mongo  # how a name resolves inside a container
+```
 
 ## Redis (redis-cli)
 *(added in step 1.2)*

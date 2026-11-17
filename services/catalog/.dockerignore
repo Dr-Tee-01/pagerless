@@ -1,0 +1,11 @@
+# Files Docker must NOT send into the build ("build context").
+# Smaller context = faster builds; and secrets never end up in an image.
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+.env
+*.env
+Dockerfile
+.dockerignore
