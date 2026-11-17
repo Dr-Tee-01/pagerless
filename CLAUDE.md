@@ -34,7 +34,7 @@ The user said: "I have no idea what is going on even though everything ran on my
    - New ADR for any real choice between options
    - Every new command → `docs/CHEATSHEET.md`; every error → `docs/TROUBLESHOOTING.md`
    - Tick the step in `docs/ROADMAP.md` and add the row to `docs/journal/README.md`
-6. **One step at a time.** Don't race ahead to the next roadmap step without the user.
+6. **Auto-continue (user preference, 2026-11-17):** when a step is finished (docs written, committed, merged), **start the next roadmap step immediately without asking**, and keep going until the user says **stop**. Don't end a turn with "Start step X?". Still pause for genuine decisions that are the user's: anything costing money (e.g. LLM API keys/spend), anything outside this repo, or a real choice between options. Give a short summary at each step boundary.
 
 ## Conventions
 - Python 3.12 managed with `uv`; FastAPI for services; type hints; small modules.
@@ -47,6 +47,7 @@ The user said: "I have no idea what is going on even though everything ran on my
 - **Traces (step 2.3):** identical `app/tracing.py` ×3: `tracing.setup("<svc>", app, instrument=(...))` as the LAST middleware; every outgoing httpx2 call goes through `tracing.client_span()` (injects `traceparent`, records `error.type`). Tempo 1.24.4 via k8s-up.sh; OTLP endpoint in shop-config. Log lines carry `trace_id`. Query Tempo via Grafana's proxy (`/api/datasources/proxy/uid/tempo/...`). **k8s-up.sh installs observability BEFORE the shop.**
 - Long inline heredoc scripts with `$$` or tricky quoting can trip the safety check: write them to a scratchpad file and run that.
 - **Chaos (step 3.1):** Chaos Mesh 2.8.8 (ns `chaos`, values `chaos/chaos-mesh-values.yaml`), fenced: only namespaces annotated `chaos-mesh.org/inject: enabled` (just `shop`). Experiments live in `chaos/experiments/`; summarise with `python3 chaos/observe.py <start> <end>`. Always set `duration`, start with `mode: one`, leave a ~2 min cool-down between experiments, and delete experiment objects afterwards. Retry budgets must fit inside the caller's timeout.
+- **Scenario runner (step 3.2):** `chaos/runner` (`python -m runner list|validate|run|history|cleanup`); answer key in MongoDB `sre_bench.ground_truth` (via port-forward 27018). Fixed vocabulary: fault_type ∈ {pod_crash, network_latency, network_partition, cpu_saturation, …}, root_cause_service ∈ {gateway, cart, catalog}. **The agent must never read `sre_bench` or chaos-mesh.org objects.** Steady-state checks use 30 s windows.
 - Image tags are immutable: bump the version for every code change (k8s-up.sh checks images by name).
 - Readiness only steers NEW connections; pooled keep-alive connections keep reaching not-ready pods (journal 010).
 - Every Deployment gets readiness + liveness probes, CPU/memory requests + limits, and a `preStop` sleep (see journal 003).

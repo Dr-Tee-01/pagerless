@@ -84,6 +84,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 3.1 | Gateway 504 "cart timed out" when cart can't reach Redis | cart's retry budget longer than the gateway's timeout (fixed in cart 0.7) | Keep the total retry budget < caller timeout (cart test enforces it) |
 | 2026-11-17 | 3.1 | Experiment results look odd: "baseline" already high | The previous experiment's effects still inside the baseline window | Wait ~2 min between experiments |
 | 2026-11-17 | 3.1 | `Blocked: sleep N followed by …` | Harness rule against leading long sleeps | Until-loops on real conditions; `run_in_background` |
+| 2026-11-17 | 3.2 | Runner waits forever: "waiting for steady state" | Shop not healthy, no shoppers, or a chaos object still exists | Check the printed state; `python -m runner cleanup`; `kubectl get podchaos,networkchaos,stresschaos -A` |
+| 2026-11-17 | 3.2 | Time-to-recover looks too long | A long `rate()` window in the recovery check lags behind reality | Steady state uses 30 s windows |
+| 2026-11-17 | 3.2 | `port-forward to pod/mongo-0 not ready on :27018` | Port in use or mongo-0 not running | `lsof -nP -iTCP:27018`; `kubectl -n shop get pod mongo-0` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

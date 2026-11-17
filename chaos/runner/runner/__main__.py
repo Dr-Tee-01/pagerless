@@ -1,0 +1,81 @@
+"""Command line for the scenario runner (step 3.2). From chaos/runner:
+
+  uv run python -m runner list                          # the scenario catalogue
+  uv run python -m runner validate                      # dry-run every manifest against the cluster
+  uv run python -m runner run delay-catalog             # one specific scenario
+  uv run python -m runner run --random --count 3        # random scenarios, back to back
+  uv run python -m runner history --n 10                # the answer key (latest runs)
+  uv run python -m runner cleanup                       # remove any chaos the runner left behind
+"""
+
+import argparse
+import random
+import sys
+
+from runner import k8s, store
+from runner.run import run_scenario
+from runner.scenarios import SCENARIOS
+
+
+def cmd_list(_args) -> None:
+    for s in SCENARIOS.values():
+        print(f"  {s.name:<26} {s.fault_type:<18} root cause: {s.root_cause_service:<8} {s.root_cause_component}")
+
+
+def cmd_validate(_args) -> None:
+    for s in SCENARIOS.values():
+        print(f"  {s.name:<26} {k8s.apply(s.manifest('0' * 32), dry_run=True)}")
+
+
+def cmd_run(args) -> None:
+    if args.random:
+        names = [random.choice(list(SCENARIOS)) for _ in range(args.count)]
+    elif args.scenario in SCENARIOS:
+        names = [args.scenario] * args.count
+    else:
+        sys.exit(f"unknown scenario {args.scenario!r}; see `python -m runner list`")
+    for name in names:
+        run_scenario(SCENARIOS[name], jitter_max=args.jitter, cooldown=args.cooldown)
+
+
+def cmd_history(args) -> None:
+    with store.ground_truth_collection() as gt:
+        for d in gt.find({}, sort=[("timeline.planned_at", -1)], limit=args.n):
+            t, g, imp = d.get("timeline", {}), d["ground_truth"], d.get("impact", {})
+            injected = t.get("injected_at")
+            print(f"  {d['run_id'][:8]}  {injected:%H:%M:%S}" if injected else f"  {d['run_id'][:8]}  --:--:--", end="")
+            print(f"  {d['status']:<9} {d['scenario']:<24} {g['fault_type']:<18} → {g['root_cause_service']:<8}"
+                  f" recover {t.get('time_to_recover_seconds', '-')}s  5xx {imp.get('gateway_5xx', '-')}/{imp.get('gateway_requests', '-')}"
+                  f"  targets {d.get('targets', [])}")
+
+
+def cmd_cleanup(_args) -> None:
+    leftovers = k8s.runner_chaos_objects()
+    for o in leftovers:
+        k8s.delete(o["kind"], o["metadata"]["name"], o["metadata"]["namespace"])
+        print(f"  deleted {o['kind']}/{o['metadata']['name']}")
+    print(f"  {len(leftovers)} leftover(s) removed")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="python -m runner")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list").set_defaults(fn=cmd_list)
+    sub.add_parser("validate").set_defaults(fn=cmd_validate)
+    r = sub.add_parser("run")
+    r.add_argument("scenario", nargs="?")
+    r.add_argument("--random", action="store_true")
+    r.add_argument("--count", type=int, default=1)
+    r.add_argument("--jitter", type=int, default=30, help="max random seconds before injecting")
+    r.add_argument("--cooldown", type=int, default=120, help="seconds to wait after recovery")
+    r.set_defaults(fn=cmd_run)
+    h = sub.add_parser("history")
+    h.add_argument("--n", type=int, default=10)
+    h.set_defaults(fn=cmd_history)
+    sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
+    args = p.parse_args()
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

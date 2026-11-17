@@ -250,6 +250,16 @@ kubectl -n shop exec <pod> -- cat /sys/fs/cgroup/cpu.stat           # nr_throttl
 ```
 `kubectl logs -l app=X` shows only the **last 10 lines per pod**: add `--tail=-1`.
 
+## Scenario runner (step 3.2): run from chaos/runner
+```bash
+uv run python -m runner list                       # scenarios + their correct answers
+uv run python -m runner validate                   # server dry-run of every manifest
+uv run python -m runner run partition-catalog-mongo   # one run, recorded in sre_bench.ground_truth
+uv run python -m runner run --random --count 3 --cooldown 90
+uv run python -m runner history --n 10             # the answer key
+uv run python -m runner cleanup                    # remove leftover chaos objects
+```
+
 ## Simulating failures (step 1.3)
 ```bash
 kill -STOP <pid>    # FREEZE a process: still listening, never answers (→ timeouts / 504)

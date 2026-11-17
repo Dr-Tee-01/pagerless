@@ -21,6 +21,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [13](13-logs-loki.md) | Logs: structured JSON, levels, request IDs, Loki labels vs text, Alloy, LogQL | 2.2 |
 | [14](14-traces-opentelemetry-tempo.md) | Traces: spans, traceparent propagation, OpenTelemetry, OTLP, Tempo, TraceQL, sampling, linking signals | 2.3 |
 | [15](15-chaos-engineering.md) | Chaos engineering: Chaos Mesh CRDs, blast radius, namespace fence, failure fingerprints, retry budgets | 3.1 |
+| [16](16-ground-truth-and-scenarios.md) | Ground truth: scenario lifecycle, steady-state gate, jitter, answer-key vocabulary, keeping it secret | 3.2 |
 
 ## Coming up (in roadmap order)
 
