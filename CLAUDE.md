@@ -43,12 +43,14 @@ The user said: "I have no idea what is going on even though everything ran on my
 - Images must be loaded into kind after building: `kind load docker-image <img>:<tag> --name pagerless`.
 - Services with a dependency: `/health` = liveness (never checks dependencies), `/ready` = readiness (checks them). Fail fast with short timeouts → 503.
 - Money is stored as integers of the smallest unit (`price_cents`).
-- Dev Redis: `./scripts/dev-redis.sh` (container `shop-redis`, AOF, volume `shop-redis-data`, network `shop-net`). Redis clients must use retry + backoff on connection errors; multi-step Redis logic that reads then writes must be atomic (Lua).
+- **Running the shop locally = Docker Compose** (`compose.yaml`, project `shopverse`, step 1.4): `docker compose up -d --build` starts mongo, redis, seed, catalog, cart, gateway in healthcheck order; only the gateway is public (`localhost:8006`); mongo and redis are published on `127.0.0.1` only, for the tests. `docker compose down` keeps data; `down -v` wipes it (the seed job refills the catalog). Volumes: `shop-mongo-data`, `shop-redis-data`. Services reach each other by service name (`mongo`, `redis`, `catalog`, `cart`). The old `scripts/dev-*.sh` are gone.
+- Redis clients must use retry + backoff on connection errors; multi-step Redis logic that reads then writes must be atomic (Lua). Redis DBs: 0 carts, 1 rate limits, 14/15 tests.
 - Service-to-service HTTP calls: short timeout, a specific "X unavailable" 503, and readiness never depends on soft dependencies.
 - Ports on the Mac: **8000 is taken by modlab.server and 8080 by orderbook (both other projects, don't touch)**. Pagerless: catalog 8001, cart 8002, gateway 8005 (uvicorn); catalog 8003, cart 8004, gateway 8006 (containers).
 - Timeouts shrink inward (gateway → cart 3 s > cart → catalog 2 s). The gateway's `/ready` never depends on upstreams; dependency health goes on `/status`.
 - zsh: always quote URLs containing `?`; use shell functions, not variables, for commands.
-- Dev MongoDB: `./scripts/dev-mongo.sh` (container `shop-mongo`, volume `shop-mongo-data`, network `shop-net`). Service tests run against it in their own `<service>_test` database.
+- Service tests need `docker compose up -d mongo redis` and use their own databases (`catalog_test`, Redis 14/15), never the shop's data.
+- Other projects' containers are running on this Mac (`orderbook-postgres`, `orderbook-pgadmin`): never touch them.
 - Keep RAM in mind (16 GB Mac): low replica counts, short Prometheus/Loki retention.
 - LLM access goes through the `LLMClient` interface (ADR-0003); never hard-code a provider.
 - Never commit secrets; use `.env` (git-ignored) and Kubernetes Secrets.

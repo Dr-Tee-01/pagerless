@@ -129,9 +129,9 @@ docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' $(docker ps --filte
 
 ## MongoDB (step 1.1)
 ```bash
-./scripts/dev-mongo.sh                   # start dev MongoDB (volume + shop-net + memory cap)
-./scripts/dev-mongo.sh stop              # stop it (data kept)
-docker exec -it shop-mongo mongosh shop  # interactive Mongo shell on the "shop" database
+docker compose up -d mongo               # start just MongoDB (step 1.4 replaced scripts/dev-mongo.sh)
+docker compose exec mongo mongosh shop   # interactive Mongo shell on the "shop" database
+# (in steps 1.1-1.3 the container was called shop-mongo; under Compose it's the service "mongo")
 
 # one-off queries from the Mac
 docker exec shop-mongo mongosh shop --quiet --eval 'db.products.countDocuments()'
@@ -185,6 +185,26 @@ lsof -nP -t -iTCP:8001 -sTCP:LISTEN   # PID of whatever listens on port 8001
 docker pause shop-redis / docker unpause shop-redis   # the same freeze, for a container
 ```
 
+## Docker Compose (step 1.4), run from the repo root
+```bash
+docker compose up -d --build        # start the whole shop (rebuilds images whose code changed)
+docker compose up -d mongo redis    # just the databases (enough for the service tests)
+docker compose ps                   # status + health of every service
+docker compose ps -a                # include finished jobs (seed: Exited (0))
+docker compose logs -f cart         # follow one service's logs (--no-log-prefix for clean output)
+docker compose exec mongo mongosh shop          # a shell inside a running service
+docker compose exec redis redis-cli
+docker compose restart catalog      # restart one service
+docker compose stop redis / docker compose start redis
+docker compose up -d --build cart   # rebuild + recreate just one service
+RATE_LIMIT_CAPACITY=3 docker compose up -d      # override a ${VAR:-default}: only gateway recreated
+docker compose config               # the fully resolved file (check substitutions)
+docker compose down                 # remove containers + network, KEEP data
+docker compose down -v              # ...and DELETE the data volumes (fresh shop on next up)
+docker inspect shopverse-catalog-1 --format '{{.RestartCount}} {{.State.Health.Status}}'
+```
+Shop URL: `http://localhost:8006/api/...` (gateway). Nothing else is reachable except mongo/redis on 127.0.0.1.
+
 ## Docker volumes & networks (step 1.1)
 ```bash
 docker volume ls                          # list volumes
@@ -197,10 +217,9 @@ docker exec catalog getent hosts shop-mongo  # how a name resolves inside a cont
 
 ## Redis (step 1.2)
 ```bash
-./scripts/dev-redis.sh                   # start dev Redis (AOF, 64 MB, volatile-lru, shop-net)
-./scripts/dev-redis.sh stop              # stop (data kept)
-docker exec -it shop-redis redis-cli     # interactive Redis shell
-R(){ docker exec shop-redis redis-cli "$@"; }   # zsh-friendly shortcut (a variable won't work)
+docker compose up -d redis               # start just Redis (step 1.4 replaced scripts/dev-redis.sh)
+docker compose exec redis redis-cli      # interactive Redis shell
+R(){ docker compose exec redis redis-cli "$@"; }   # zsh-friendly shortcut (a variable won't work)
 
 R PING                                   # PONG = alive
 R INFO server | grep redis_version

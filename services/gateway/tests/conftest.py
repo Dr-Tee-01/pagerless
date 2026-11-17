@@ -3,7 +3,7 @@
 - Upstreams (catalog, cart) are FAKED with httpx2.MockTransport: a pretend network whose
   answers we control, including connection-refused and timeouts.
 - Rate limiting uses the REAL Redis, database 14 (emptied before each test).
-  Requires ./scripts/dev-redis.sh
+  Requires Redis: docker compose up -d redis
 """
 
 import json

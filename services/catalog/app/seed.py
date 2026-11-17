@@ -1,7 +1,10 @@
 """Fill the database with fake products, so search and indexes have something to work on.
 
 Usage (from services/catalog):  uv run python -m app.seed --count 5000
+                                 uv run python -m app.seed --count 5000 --if-empty
 Deterministic: the same --count always produces the same products (random seed 42).
+--if-empty: do nothing if products already exist. Docker Compose runs the seed on EVERY
+start (step 1.4), and without this flag each start would wipe and recreate the catalog.
 """
 
 import argparse
@@ -46,10 +49,16 @@ def fake_products(count: int) -> list[dict]:
     return products
 
 
-async def main(count: int) -> None:
+async def main(count: int, if_empty: bool = False) -> None:
     db.connect()
     try:
         collection = db.products()
+        if if_empty:
+            existing = await collection.count_documents({})
+            if existing:
+                await db.ensure_indexes()
+                print(f"{collection.full_name} already has {existing} products: skipping seed (--if-empty)")
+                return
         await collection.drop()  # start clean (also removes indexes)
         result = await collection.insert_many(fake_products(count))
         await db.ensure_indexes()
@@ -63,4 +72,6 @@ async def main(count: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--count", type=int, default=5000)
-    asyncio.run(main(parser.parse_args().count))
+    parser.add_argument("--if-empty", action="store_true", help="only seed when there are no products yet")
+    args = parser.parse_args()
+    asyncio.run(main(args.count, args.if_empty))

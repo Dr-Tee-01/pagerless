@@ -1,0 +1,133 @@
+# ShopVerse: the whole shop, started with ONE command (step 1.4).
+#
+#   docker compose up -d --build    start everything (builds images if code changed)
+#   docker compose ps               what's running, and is it healthy?
+#   docker compose logs -f cart     follow one service's logs
+#   docker compose down             stop and remove containers (DATA IS KEPT in volumes)
+#   docker compose down -v          ...and delete the data volumes too (fresh start)
+#
+# Start-up order is enforced with healthchecks (depends_on ... condition):
+#   mongo ─healthy─► seed ─finished OK─► catalog ─healthy─┐
+#   redis ─healthy──────────────────────────────► cart ───healthy─► gateway
+#
+# Services find each other by SERVICE NAME on the project's private network:
+# mongodb://mongo:27017, redis://redis:6379, http://catalog:8000, http://cart:8000
+
+name: shopverse
+
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["--wiredTigerCacheSizeGB", "0.25"]   # small cache: protect the Mac's RAM
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"   # dev only: lets tests on the Mac reach it. 127.0.0.1 = not exposed to the network
+    mem_limit: 768m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:8.0-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"     # dev only (tests on the Mac)
+    mem_limit: 128m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # A one-off JOB, not a server: fills the catalog if it's empty, then exits.
+  seed:
+    build: ./services/catalog
+    image: pagerless/catalog:0.2
+    command: ["python", "-m", "app.seed", "--count", "5000", "--if-empty"]
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  catalog:
+    build: ./services/catalog
+    image: pagerless/catalog:0.2
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+    depends_on:
+      mongo:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully   # wait for the seed job to finish with exit code 0
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:   # /ready (not /health): "healthy" here means "can actually serve", so others wait for it
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  cart:
+    build: ./services/cart
+    image: pagerless/cart:0.1
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CATALOG_URL: http://catalog:8000
+    depends_on:
+      redis:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  gateway:
+    build: ./services/gateway
+    image: pagerless/gateway:0.1
+    environment:
+      CATALOG_URL: http://catalog:8000
+      CART_URL: http://cart:8000
+      REDIS_URL: redis://redis:6379/1
+      # ${NAME:-default}: taken from your shell/.env if set, otherwise the default.
+      # e.g.  RATE_LIMIT_CAPACITY=5 docker compose up -d   -> only the gateway is recreated
+      RATE_LIMIT_CAPACITY: ${RATE_LIMIT_CAPACITY:-20}
+      RATE_LIMIT_REFILL_PER_SEC: ${RATE_LIMIT_REFILL_PER_SEC:-10}
+    ports:
+      - "8006:8000"               # the ONLY port customers use: http://localhost:8006/api/...
+    depends_on:
+      catalog:
+        condition: service_healthy
+      cart:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  # Reuse the volumes created in steps 1.1/1.2 (fixed names), so the existing data carries over.
+  mongo-data:
+    name: shop-mongo-data
+  redis-data:
+    name: shop-redis-data

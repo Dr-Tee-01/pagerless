@@ -2,7 +2,7 @@
 
 **An autonomous AI SRE for Kubernetes.** It watches a microservices system, detects failures on its own, finds the root cause, fixes it safely (rollback, restart, scale), verifies the fix, and writes the postmortem — and **SRE-Bench** proves how well it works.
 
-> 🚧 Work in progress — currently at **Phase 0: Foundations**. See the [roadmap](docs/ROADMAP.md).
+> 🚧 Work in progress — currently in **Phase 1: ShopVerse** (catalog, cart, gateway running via Docker Compose; next: Kubernetes). See the [roadmap](docs/ROADMAP.md).
 
 ## How it works (target architecture)
 
@@ -18,6 +18,15 @@ ML anomaly detectors → correlator (alerts → incidents)
 AI SRE agent (tools + RAG over runbooks & past incidents) → root cause
         │
 Remediator (RBAC, guardrails, verify & auto-revert) → postmortem
+```
+
+## Run it
+
+```bash
+docker compose up -d --build      # the whole ShopVerse shop, healthy in ~20 s
+curl 'localhost:8006/api/products?q=lamp&limit=3'
+curl localhost:8006/api/cart -H 'X-User-Id: priya'
+docker compose down               # stop (data kept); add -v for a fresh shop
 ```
 
 ## Results

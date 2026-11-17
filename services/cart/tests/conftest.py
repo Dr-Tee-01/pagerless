@@ -1,7 +1,7 @@
 """Shared test setup.
 
 - Real Redis (the shop-redis container), but database 15, emptied before each test,
-  so the app's database 0 is never touched.  Requires ./scripts/dev-redis.sh
+  so the app's database 0 is never touched.  Requires Redis: docker compose up -d redis
 - A FAKE catalog, swapped in with FastAPI's dependency_overrides, so cart's logic is
   tested on its own, including "what if catalog is down?".
 """

@@ -2,7 +2,7 @@
 
 These are integration tests: they use the REAL MongoDB container, but a separate
 database ("catalog_test"), so they never touch the seeded "shop" data.
-Requires the shop-mongo container to be running (see docs/journal/004).
+Requires MongoDB: docker compose up -d mongo
 """
 
 import os

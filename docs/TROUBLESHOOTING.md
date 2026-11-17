@@ -23,21 +23,28 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 0.3 | `rollout undo` warns about `last-applied-configuration` | Rollback changed the cluster but not your YAML file | Make the YAML file match the rolled-back state before the next `kubectl apply` |
 | 2026-11-17 | 1.1 | `ModuleNotFoundError: No module named 'tomllib'` | Ran macOS's Python 3.9 (`python3`) instead of the project's 3.12 | Use `uv run python …` for anything project-related |
 | 2026-11-17 | 1.1 | catalog `/ready` → `database unreachable` when run **in a container** (works on the Mac) | `localhost` inside a container is the container itself | Put both on a Docker network (`shop-net`) and use `MONGO_URL=mongodb://shop-mongo:27017` |
-| 2026-11-17 | 1.1 | catalog `/products` → 503 `database unavailable` (log: `Connect call failed ('127.0.0.1', 27017)`) | MongoDB is stopped | `./scripts/dev-mongo.sh`. catalog reconnects by itself |
-| 2026-11-17 | 1.1 | catalog tests fail with connection errors | Tests use the real dev MongoDB | Start it first: `./scripts/dev-mongo.sh` |
+| 2026-11-17 | 1.1 | catalog `/products` → 503 `database unavailable` (log: `Connect call failed ('127.0.0.1', 27017)`) | MongoDB is stopped | `docker compose up -d mongo`. catalog reconnects by itself |
+| 2026-11-17 | 1.1 | catalog tests fail with connection errors | Tests use the real dev MongoDB | Start it first: `docker compose up -d mongo` |
 | 2026-11-17 | 1.1 | Recreating the Mongo container took >2 min | Unconfirmed (Mac may have paused) | Usually a few seconds; check `docker logs shop-mongo` |
 | 2026-11-17 | 1.2 | zsh: `command not found: docker exec shop-redis redis-cli` | Stored a command in a variable (`$R`); zsh doesn't split variables into words | Use a function: `R(){ docker exec shop-redis redis-cli "$@"; }` |
 | 2026-11-17 | 1.2 | Cart holds more of a product than its stock under concurrent adds | Check-then-act race | Atomic Lua script (`store.ADD_IF_IN_STOCK`) |
 | 2026-11-17 | 1.2 | cart returns 503 `cart storage unavailable` **once** right after Redis restarts (log: `Connection closed by server`) | Stale pooled connections | redis-py `retry=Retry(ExponentialBackoff(...), 3)` + `retry_on_error=[ConnectionError, TimeoutError]` |
 | 2026-11-17 | 1.2 | cart: adding returns 503 `catalog unavailable` (log: `ConnectError: All connection attempts failed`) | catalog isn't running, or `CATALOG_URL` is wrong | Start catalog; in containers use `CATALOG_URL=http://catalog:8000` on `shop-net` |
-| 2026-11-17 | 1.2 | Redis data gone after restart | Persistence off (`--save "" --appendonly no`) or no volume | `--appendonly yes` + `-v shop-redis-data:/data` (`./scripts/dev-redis.sh`) |
+| 2026-11-17 | 1.2 | Redis data gone after restart | Persistence off (`--save "" --appendonly no`) or no volume | `--appendonly yes` + `-v shop-redis-data:/data` (`docker compose up -d redis`) |
 | 2026-11-17 | 1.3 | Port 8000 already in use | Another project (`python -m modlab.server`) | Gateway uses 8005/8006. Find owners with `lsof -nP -iTCP:<port> -sTCP:LISTEN` |
 | 2026-11-17 | 1.3 | zsh: `no matches found: localhost:8005/api/products?limit=1` | zsh treats unquoted `?` / `*` as filename patterns | Quote the URL: `curl 'localhost:8005/api/products?limit=1'` |
 | 2026-11-17 | 1.3 | A process left frozen after a script error | `kill -STOP` ran but the script exited before `kill -CONT` | `kill -CONT <pid>`; in scripts use `trap 'kill -CONT <pid>' EXIT` |
 | 2026-11-17 | 1.3 | gateway 502 `catalog unreachable` | catalog not running / wrong `CATALOG_URL` | Start it; in containers `CATALOG_URL=http://catalog:8000` |
 | 2026-11-17 | 1.3 | gateway 504 `catalog timed out` | catalog alive but not answering within 3 s (hung, overloaded, frozen) | Check the catalog process, its DB, and `kill -CONT` if frozen |
 | 2026-11-17 | 1.3 | Every request gets 429 | Bucket empty for that user (or the limits are configured too low) | Wait `Retry-After` seconds; check `RATE_LIMIT_CAPACITY` / `RATE_LIMIT_REFILL_PER_SEC` |
-| 2026-11-17 | 1.3 | No `X-RateLimit-*` headers; log `rate limiter unavailable … (fail-open)` | Limiter can't reach Redis | `./scripts/dev-redis.sh` |
+| 2026-11-17 | 1.3 | No `X-RateLimit-*` headers; log `rate limiter unavailable … (fail-open)` | Limiter can't reach Redis | `docker compose up -d redis` |
+| 2026-11-17 | 1.4 | `docker compose up` fails: port 27017 / 6379 already allocated | Old hand-started containers (`shop-mongo`, `shop-redis`) still running | `docker rm -f shop-mongo shop-redis` (volumes are kept) |
+| 2026-11-17 | 1.4 | A service never starts; others wait forever as `Waiting` | Its dependency's healthcheck never passes | `docker compose ps` (which one is unhealthy?) + `docker compose logs <svc>` |
+| 2026-11-17 | 1.4 | catalog didn't start; `seed` shows `Exited (1)` | The seed job failed, so `service_completed_successfully` blocks catalog | `docker compose logs seed` |
+| 2026-11-17 | 1.4 | `docker kill`ed container isn't restarted despite `restart: unless-stopped` | Docker treats kill/stop as deliberate | `docker compose start <svc>` |
+| 2026-11-17 | 1.4 | `kill -9 1` inside a container does nothing | PID 1 ignores unhandled signals sent from inside its namespace | SIGTERM, or `docker compose kill <svc>` from outside |
+| 2026-11-17 | 1.4 | All products / carts gone after a restart | `docker compose down -v` deletes volumes | Use plain `down`; the seed job refills products on the next `up` |
+| 2026-11-17 | 1.4 | zsh: `no matches found: --include=*.py` | Unquoted `*` is a glob in zsh | Quote it: `--include='*.py'` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?
