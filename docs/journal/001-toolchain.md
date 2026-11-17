@@ -83,7 +83,7 @@ which -a kubectl                       # where does kubectl come from? → OrbSt
 - "I budgeted memory up front, because on a Mac every container shares the runtime VM's memory, and the full observability + Kafka stack is heavy."
 
 ## ❓ Open questions / revisit later
-- **kubectl version skew:** kubectl is supported within ±1 minor version of the cluster. Once the kind cluster exists (step 0.3), compare `kubectl version` client vs server; if they're more than 1 minor apart, run `brew install kubectl`.
+- ✅ **Resolved in step 0.3:** the cluster runs 1.37, so we installed kubectl 1.37.2 with Homebrew (ADR-0005). Original note: **kubectl version skew:** kubectl is supported within ±1 minor version of the cluster. Once the kind cluster exists (step 0.3), compare `kubectl version` client vs server; if they're more than 1 minor apart, run `brew install kubectl`.
 - **OrbStack memory:** ~8 GB is just under our ~8.5 GB full-stack budget. Before Phase 2, raise it to ~10 GB in OrbStack → Settings → System → Memory limit.
 - Work-laptop licensing for OrbStack (from 000) is still open.
 

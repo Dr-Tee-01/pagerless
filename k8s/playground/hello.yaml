@@ -1,0 +1,72 @@
+# The "hello" learning service on Kubernetes (step 0.3).
+# Apply with:  kubectl apply -f k8s/playground/hello.yaml
+#
+# Three objects, separated by "---":
+#   1. Namespace  - a labelled area of the cluster (like a folder) for experiments
+#   2. Deployment - "always keep 3 copies (pods) of hello running"
+#   3. Service    - one stable name/address that spreads requests across those copies
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: playground
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+  namespace: playground
+spec:
+  replicas: 3                     # how many copies we want, always
+  selector:
+    matchLabels:
+      app: hello                  # "the pods I manage are the ones labelled app=hello"
+  template:                       # the recipe for each pod
+    metadata:
+      labels:
+        app: hello                # every pod gets this label (must match the selector above)
+    spec:
+      containers:
+        - name: hello
+          image: pagerless/hello:0.2      # the box from step 0.2 (0.2 adds GET /info)
+          imagePullPolicy: IfNotPresent   # use the copy already loaded into the cluster, don't download
+          ports:
+            - containerPort: 8000
+          env:
+            - name: APP_VERSION
+              value: "0.2"
+          resources:
+            requests:                     # "reserve at least this much for me" (used for scheduling)
+              cpu: 50m                    # 50 millicores = 5% of one CPU core
+              memory: 64Mi
+            limits:                       # "never let me use more than this"
+              cpu: 250m
+              memory: 128Mi               # go over this and the container is killed (OOMKilled, exit 137)
+          readinessProbe:                 # "is this copy ready to receive traffic?"
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+          lifecycle:
+            preStop:                      # runs BEFORE the app is told to stop (SIGTERM)
+              sleep:
+                seconds: 5                # wait for the Service to stop sending us traffic first
+                                          # (without this, ~1-2% of requests failed during rollouts)
+          livenessProbe:                  # "is this copy still alive? if not, restart it"
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello
+  namespace: playground
+spec:
+  selector:
+    app: hello                    # send traffic to pods labelled app=hello
+  ports:
+    - port: 80                    # other apps call http://hello (port 80)...
+      targetPort: 8000            # ...and it's forwarded to port 8000 in a pod

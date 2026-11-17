@@ -10,6 +10,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [02](02-toolchain-and-containers.md) | The toolchain, and containers vs virtual machines | 0.1 |
 | [03](03-git-basics.md) | Git basics: repos, staging, commits, branches, amend | 0.1 |
 | [04](04-docker-images-and-dockerfiles.md) | Docker: images, layers, build cache, multi-stage, ports, env vars, non-root | 0.2 |
+| [05](05-kubernetes-basics.md) | Kubernetes: cluster, nodes, pods, Deployments, ReplicaSets, Services, probes, limits, rollouts | 0.3 |
 
 ## Coming up (in roadmap order)
 

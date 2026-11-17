@@ -8,6 +8,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0002](0002-container-runtime.md) | Use OrbStack as the container runtime (Colima as fallback) | Accepted |
 | [0003](0003-swappable-llm-provider.md) | Put the LLM behind a swappable interface | Accepted |
 | [0004](0004-mvp-before-kafka.md) | Build the diagnose-only MVP before adding Kafka | Accepted |
+| [0005](0005-kubectl-from-homebrew.md) | Use kubectl from Homebrew (1.37), not OrbStack's bundled 1.33 | Accepted |
 
 ## Template
 

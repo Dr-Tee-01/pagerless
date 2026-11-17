@@ -9,6 +9,17 @@ This is a **learning project**. The user is building Pagerless (an autonomous AI
 - Decisions: `docs/decisions/NNNN-*.md` (ADRs)
 - `docs/CHEATSHEET.md` (every command used) and `docs/TROUBLESHOOTING.md` (every error hit)
 
+## Who does the work (user preference, 2026-11-17, overrides "your turn" below)
+The user wants to **expedite**: **Claude runs every command and writes every file itself**, including git commits on the step branch and merging a finished step into `main` (local only, never push without asking). The user follows along by reading. In exchange, **logging is mandatory**: every command Claude runs goes into that step's journal entry with **what it did and what it showed**, plus the cheatsheet, troubleshooting log and concept files as usual. No "your turn" exercises unless the user asks for one. Still pause for the user on real decisions (choices between options, anything costing money, anything outside this repo).
+
+## Pacing (user preference, 2026-11-16)
+The user said: "I have no idea what is going on even though everything ran on my computer." Go **slower and simpler**:
+- Start every step with a **"you are here" map**: where we are in the project, what this step is for, why it matters for the end goal, in plain words with an everyday analogy.
+- Give **one or two commands at a time**, each preceded by one plain sentence on *what it does and why*. No long batches.
+- **No jargon without a plain-English explanation.** When showing output, say which lines matter and which can be ignored.
+- Keep explanations short and plain while working; don't stop after every piece (the user wants speed). Pause at the end of a step for questions.
+- Teach concepts *before* they're used, not in long recaps afterwards. Keep the deep detail in `docs/`, not in chat.
+
 ## How every step runs
 1. **Explain first.** Before writing code for a new concept, explain it in plain language with an analogy, and say why Pagerless needs it. Keep it short; the depth goes in `docs/concepts/`.
 2. **Build in small increments.** Small, runnable pieces. Explain each file and each non-obvious line. For **"your turn"** pieces, give the user **ready-to-paste code**, never hints to write it themselves (user preference, 2026-11-16):
@@ -27,7 +38,9 @@ This is a **learning project**. The user is building Pagerless (an autonomous AI
 
 ## Conventions
 - Python 3.12 managed with `uv`; FastAPI for services; type hints; small modules.
-- Kubernetes: kind cluster `pagerless` (1 control-plane + 2 workers); namespaces `shop`, `observability`, `chaos`, `pagerless`.
+- Kubernetes: kind cluster `pagerless` (1 control-plane + 2 workers, Kubernetes 1.37); kubectl from Homebrew (ADR-0005); namespaces `playground` (learning), `shop`, `observability`, `chaos`, `pagerless`.
+- Every Deployment gets readiness + liveness probes, CPU/memory requests + limits, and a `preStop` sleep (see journal 003).
+- Images must be loaded into kind after building: `kind load docker-image <img>:<tag> --name pagerless`.
 - Keep RAM in mind (16 GB Mac): low replica counts, short Prometheus/Loki retention.
 - LLM access goes through the `LLMClient` interface (ADR-0003); never hard-code a provider.
 - Never commit secrets; use `.env` (git-ignored) and Kubernetes Secrets.

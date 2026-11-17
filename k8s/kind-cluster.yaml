@@ -1,0 +1,10 @@
+# Blueprint for our local Kubernetes cluster, read by the "kind" tool.
+# kind fakes each computer ("node") as a Docker container on your Mac.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: pagerless          # the cluster's name
+
+nodes:
+  - role: control-plane  # the "manager's office": the brain that makes decisions
+  - role: worker         # computer #1 where our apps will actually run
+  - role: worker         # computer #2 where our apps will actually run
