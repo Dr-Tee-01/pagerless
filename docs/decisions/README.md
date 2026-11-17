@@ -13,6 +13,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0007](0007-carts-in-redis.md) | Carts in Redis (hashes, sliding TTL, AOF, atomic Lua add, retries); validated with catalog | Accepted |
 | [0008](0008-gateway-rate-limiting.md) | Gateway: explicit routes, token bucket in Redis (Lua), fail-open, 502/504, /status | Accepted |
 | [0009](0009-docker-compose-for-local-stack.md) | Run the local shop with Docker Compose (replaces the dev scripts) | Accepted |
+| [0010](0010-shop-on-kubernetes.md) | ShopVerse on Kubernetes: StatefulSets, Secrets script, ConfigMap, seed Job, NodePort, hardening | Accepted |
 
 ## Template
 

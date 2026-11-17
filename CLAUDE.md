@@ -39,6 +39,7 @@ The user said: "I have no idea what is going on even though everything ran on my
 ## Conventions
 - Python 3.12 managed with `uv`; FastAPI for services; type hints; small modules.
 - Kubernetes: kind cluster `pagerless` (1 control-plane + 2 workers, Kubernetes 1.37); kubectl from Homebrew (ADR-0005); namespaces `playground` (learning), `shop`, `observability`, `chaos`, `pagerless`.
+- **The shop on Kubernetes:** `./scripts/k8s-up.sh` (idempotent; cluster → images → secrets → `kubectl apply -k k8s/shop`), front door `localhost:8007` (NodePort 30080). Namespace `shop`; StatefulSets `mongo`, `redis` (local-path PVCs, pinned to a node); Secrets `mongo-credentials` / `redis-credentials` come only from `scripts/k8s-secrets.sh`, never git, never printed. App pods: non-root 10001, read-only root FS, caps dropped, `/tmp` emptyDir. ConfigMap changes need `rollout restart`. Public images go into kind via `docker save --platform` + `kind load image-archive`; check nodes with `crictl inspecti <full name>`.
 - Every Deployment gets readiness + liveness probes, CPU/memory requests + limits, and a `preStop` sleep (see journal 003).
 - Images must be loaded into kind after building: `kind load docker-image <img>:<tag> --name pagerless`.
 - Services with a dependency: `/health` = liveness (never checks dependencies), `/ready` = readiness (checks them). Fail fast with short timeouts → 503.

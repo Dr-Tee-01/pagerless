@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [008](008-shop-on-kubernetes.md) | 2026-11-17 | 1.5 Kubernetes | whole shop on kind: StatefulSets + PVCs, Secrets (DBs now need passwords), ConfigMap, seed Job, hardened pods, NodePort → :8007; drain → 40 s outage (local disk); rebuild script, from nothing in 64 s |
 | [007](007-docker-compose.md) | 2026-11-17 | 1.4 Docker Compose | whole shop with one command, healthcheck-ordered (24 s); idempotent seed job; declarative updates; restart policies & PID 1; down vs down -v (fresh shop in 18 s) |
 | [006](006-gateway.md) | 2026-11-17 | 1.3 gateway | front door with explicit routes + own-cart-only; Redis token bucket (exactly 20 of 100 concurrent); 502/503/504 under frozen/stopped catalog; limiter fails open |
 | [005](005-cart-redis.md) | 2026-11-17 | 1.2 cart + Redis | cart on Redis hashes + sliding TTL; found & fixed a stock race (Lua) and a stale-connection bug (retry/backoff); AOF survives restarts; catalog-down degradation |

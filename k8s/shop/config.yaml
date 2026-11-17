@@ -1,0 +1,16 @@
+# Ordinary (non-secret) settings, shared by the apps. Passwords live in Secrets instead
+# (created by scripts/k8s-secrets.sh, never in this repo).
+# NOTE: pods read these as environment variables ONLY AT START. After changing this file,
+# `kubectl apply` + `kubectl -n shop rollout restart deployment/<name>` (journal 008).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-config
+data:
+  MONGO_DB: "shop"
+  CATALOG_URL: "http://catalog"          # Service name + port 80
+  CART_URL: "http://cart"
+  UPSTREAM_TIMEOUT_SECONDS: "3"          # gateway -> services (must stay > cart's 2 s catalog timeout)
+  RATE_LIMIT_CAPACITY: "20"
+  RATE_LIMIT_REFILL_PER_SEC: "10"
+  CART_TTL_SECONDS: "86400"

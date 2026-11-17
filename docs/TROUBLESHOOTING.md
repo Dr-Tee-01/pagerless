@@ -45,6 +45,14 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 1.4 | `kill -9 1` inside a container does nothing | PID 1 ignores unhandled signals sent from inside its namespace | SIGTERM, or `docker compose kill <svc>` from outside |
 | 2026-11-17 | 1.4 | All products / carts gone after a restart | `docker compose down -v` deletes volumes | Use plain `down`; the seed job refills products on the next `up` |
 | 2026-11-17 | 1.4 | zsh: `no matches found: --include=*.py` | Unquoted `*` is a glob in zsh | Quote it: `--include='*.py'` |
+| 2026-11-17 | 1.5 | `kind load docker-image mongo:8.0` → `ctr: content digest sha256:… not found` | Multi-platform image; only this Mac's platform layers exist locally | `docker save --platform linux/arm64 mongo:8.0 -o m.tar && kind load image-archive m.tar --name pagerless` (`scripts/k8s-up.sh` does this) |
+| 2026-11-17 | 1.5 | Pods `ImagePullBackOff` on a new cluster | Images not loaded into kind (our old script's check wrongly said they were) | `./scripts/k8s-up.sh` (now verifies with `crictl inspecti`); pods recover by themselves once images exist |
+| 2026-11-17 | 1.5 | `mongo-0` `Pending`: `didn't match PersistentVolume's node affinity` | Its local disk is on a cordoned/drained node | `kubectl uncordon <node>` |
+| 2026-11-17 | 1.5 | Changed `k8s/shop/config.yaml`, applied, nothing changed | Env vars are read only at pod start | `kubectl -n shop rollout restart deployment/<name>` |
+| 2026-11-17 | 1.5 | `mongosh`: `requires authentication` / `redis-cli`: `NOAUTH` | Auth is on (by design) | Use the credentials from the Secrets (see the cheatsheet) |
+| 2026-11-17 | 1.5 | `kubectl apply` warns `missing the kubectl.kubernetes.io/last-applied-configuration annotation` | Object first made with `kubectl create` | Create declaratively (`create --dry-run=client -o yaml \| kubectl apply -f -`); harmless, patched automatically |
+| 2026-11-17 | 1.5 | `sed: -e expression #1: unknown option to s` | Replacement text contained `/` | Use another delimiter: `sed 's#a#b#'` |
+| 2026-11-17 | 1.5 | After a drain, all pods stay on one node | Kubernetes doesn't rebalance running pods | `kubectl -n shop rollout restart deployment/<name>` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

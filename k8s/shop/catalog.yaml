@@ -1,0 +1,69 @@
+# catalog: 2 copies behind the `catalog` Service (http://catalog -> port 8000 in a pod).
+# Security: runs as non-root user 10001, read-only filesystem, no Linux capabilities.
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog
+spec:
+  selector:
+    app: catalog
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: catalog
+          image: pagerless/catalog:0.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: shop-config}
+          env:
+            - name: MONGO_USER
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: username}}
+            - name: MONGO_PASSWORD
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: password}}
+            - name: MONGO_URL     # built from the two vars above ($(VAR) = Kubernetes fills it in)
+              value: "mongodb://$(MONGO_USER):$(MONGO_PASSWORD)@mongo:27017/?authSource=admin"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 192Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+      volumes:
+        - name: tmp
+          emptyDir: {}

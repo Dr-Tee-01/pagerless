@@ -1,0 +1,15 @@
+# Lists everything that makes up the shop, so ONE command applies it all:
+#   kubectl apply -k k8s/shop
+# (Kustomize is built into kubectl. Secrets are NOT listed: scripts/k8s-secrets.sh creates them.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shop
+resources:
+  - namespace.yaml
+  - config.yaml
+  - mongo.yaml
+  - redis.yaml
+  - seed-job.yaml
+  - catalog.yaml
+  - cart.yaml
+  - gateway.yaml

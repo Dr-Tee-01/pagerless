@@ -1,0 +1,38 @@
+# One-off Job: fill the catalog if it's empty, then finish.
+# Kubernetes has no "depends_on": if Mongo isn't ready yet, the seed fails and the Job
+# simply retries (backoffLimit) until it succeeds. "Retry until the world is ready".
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: seed
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: seed
+          image: pagerless/catalog:0.2
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.seed", "--count", "5000", "--if-empty"]
+          env:
+            - name: MONGO_USER
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: username}}
+            - name: MONGO_PASSWORD
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: password}}
+            - name: MONGO_URL
+              value: "mongodb://$(MONGO_USER):$(MONGO_PASSWORD)@mongo:27017/?authSource=admin"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 192Mi}

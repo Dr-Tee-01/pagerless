@@ -177,6 +177,39 @@ docker exec shop-redis redis-cli -n 1 --scan --pattern 'ratelimit:*'    # the bu
 docker exec shop-redis redis-cli -n 1 HGETALL ratelimit:user:priya      # tokens + last refill time
 ```
 
+## ShopVerse on Kubernetes (step 1.5)
+```bash
+./scripts/k8s-up.sh                        # cluster + images + secrets + shop, from nothing (~1 min); safe to rerun
+open http://localhost:8007/status          # the Kubernetes shop's front door
+kubectl apply -k k8s/shop                  # apply every manifest in k8s/shop (Kustomize)
+kubectl diff -k k8s/shop                   # files vs cluster
+kubectl -n shop get pods -o wide           # which node each pod is on
+kubectl -n shop get pvc                    # the databases' disks
+kubectl -n shop logs job/seed --all-pods=true
+kubectl -n shop rollout restart deployment/gateway   # needed after ConfigMap changes
+./scripts/k8s-secrets.sh                   # create DB passwords if missing (never printed)
+kubectl -n shop get secret mongo-credentials -o jsonpath='{.data}'   # keys (values are base64!)
+kubectl -n shop exec mongo-0 -- sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin shop'
+kubectl -n shop exec -it redis-0 -- sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
+```
+
+## Nodes (step 1.5)
+```bash
+kubectl cordon <node>                       # no NEW pods here
+kubectl drain <node> --ignore-daemonsets --delete-emptydir-data   # move everything off
+kubectl uncordon <node>                     # back in service
+kubectl get pv <pv> -o jsonpath='{.spec.nodeAffinity}'            # which node a disk is pinned to
+kubectl get events -n shop --field-selector involvedObject.name=mongo-0   # why is it Pending?
+```
+
+## Images in kind (step 1.5)
+```bash
+kind load docker-image pagerless/cart:0.1 --name pagerless --nodes pagerless-worker,pagerless-worker2
+docker save --platform linux/arm64 mongo:8.0 -o mongo.tar && kind load image-archive mongo.tar --name pagerless   # public multi-platform images
+docker exec pagerless-worker crictl inspecti docker.io/library/mongo:8.0   # exit 0 = present, 1 = missing (full name!)
+docker exec pagerless-worker crictl images                                  # list (NOT 'crictl images -q <name>' as a check)
+```
+
 ## Simulating failures (step 1.3)
 ```bash
 kill -STOP <pid>    # FREEZE a process: still listening, never answers (→ timeouts / 504)

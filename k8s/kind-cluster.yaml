@@ -6,5 +6,14 @@ name: pagerless          # the cluster's name
 
 nodes:
   - role: control-plane  # the "manager's office": the brain that makes decisions
+    # Open a door from the Mac into the cluster (step 1.5): localhost:8007 on the Mac ->
+    # port 30080 on this node, where the gateway Service listens (type NodePort).
+    # 127.0.0.1 only: not reachable from your Wi-Fi network. (8080 is orderbook's, avoided.)
+    # Port mappings can only be set when a cluster is CREATED.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8007
+        listenAddress: "127.0.0.1"
+        protocol: TCP
   - role: worker         # computer #1 where our apps will actually run
   - role: worker         # computer #2 where our apps will actually run

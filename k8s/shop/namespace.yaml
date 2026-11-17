@@ -1,0 +1,5 @@
+# The "shop" namespace: everything that makes up ShopVerse lives here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
