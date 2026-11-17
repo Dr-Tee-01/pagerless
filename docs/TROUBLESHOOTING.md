@@ -26,6 +26,11 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 1.1 | catalog `/products` → 503 `database unavailable` (log: `Connect call failed ('127.0.0.1', 27017)`) | MongoDB is stopped | `./scripts/dev-mongo.sh`. catalog reconnects by itself |
 | 2026-11-17 | 1.1 | catalog tests fail with connection errors | Tests use the real dev MongoDB | Start it first: `./scripts/dev-mongo.sh` |
 | 2026-11-17 | 1.1 | Recreating the Mongo container took >2 min | Unconfirmed (Mac may have paused) | Usually a few seconds; check `docker logs shop-mongo` |
+| 2026-11-17 | 1.2 | zsh: `command not found: docker exec shop-redis redis-cli` | Stored a command in a variable (`$R`); zsh doesn't split variables into words | Use a function: `R(){ docker exec shop-redis redis-cli "$@"; }` |
+| 2026-11-17 | 1.2 | Cart holds more of a product than its stock under concurrent adds | Check-then-act race | Atomic Lua script (`store.ADD_IF_IN_STOCK`) |
+| 2026-11-17 | 1.2 | cart returns 503 `cart storage unavailable` **once** right after Redis restarts (log: `Connection closed by server`) | Stale pooled connections | redis-py `retry=Retry(ExponentialBackoff(...), 3)` + `retry_on_error=[ConnectionError, TimeoutError]` |
+| 2026-11-17 | 1.2 | cart: adding returns 503 `catalog unavailable` (log: `ConnectError: All connection attempts failed`) | catalog isn't running, or `CATALOG_URL` is wrong | Start catalog; in containers use `CATALOG_URL=http://catalog:8000` on `shop-net` |
+| 2026-11-17 | 1.2 | Redis data gone after restart | Persistence off (`--save "" --appendonly no`) or no volume | `--appendonly yes` + `-v shop-redis-data:/data` (`./scripts/dev-redis.sh`) |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

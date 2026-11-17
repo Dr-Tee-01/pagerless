@@ -173,8 +173,40 @@ docker network inspect shop-net --format '{{range .Containers}}{{.Name}} {{end}}
 docker exec catalog getent hosts shop-mongo  # how a name resolves inside a container
 ```
 
-## Redis (redis-cli)
-*(added in step 1.2)*
+## Redis (step 1.2)
+```bash
+./scripts/dev-redis.sh                   # start dev Redis (AOF, 64 MB, volatile-lru, shop-net)
+./scripts/dev-redis.sh stop              # stop (data kept)
+docker exec -it shop-redis redis-cli     # interactive Redis shell
+R(){ docker exec shop-redis redis-cli "$@"; }   # zsh-friendly shortcut (a variable won't work)
+
+R PING                                   # PONG = alive
+R INFO server | grep redis_version
+R CONFIG GET maxmemory-policy
+R --scan --pattern 'cart:*'              # list keys safely (never KEYS * in production)
+R TYPE cart:tirth:qty                    # hash / string / list / set / zset
+R HGETALL cart:tirth:qty                 # every field of a hash
+R HGET cart:tirth:products <product_id>
+R TTL cart:tirth:qty                     # seconds left (-1 no TTL, -2 no key)
+R EXPIRE key 30                          # set a TTL
+R SET k v EX 30 / R GET k / R INCR n / R DEL k
+R -n 15 FLUSHDB                          # empty database 15 (the tests' DB) only
+docker exec shop-redis ls /data/appendonlydir   # the AOF persistence files
+```
+
+## cart service (step 1.2)
+```bash
+cd services/cart
+uv run pytest -q                                          # needs dev Redis
+CATALOG_URL=http://localhost:8001 uv run uvicorn app.main:app --port 8002
+CART_TTL_SECONDS=6 uv run uvicorn app.main:app --port 8002   # short timer for demos
+curl localhost:8002/carts/tirth
+curl -X POST localhost:8002/carts/tirth/items -H 'content-type: application/json' -d '{"product_id":"<id>","quantity":2}'
+curl -X PUT  localhost:8002/carts/tirth/items/<id> -H 'content-type: application/json' -d '{"quantity":0}'
+curl -X DELETE localhost:8002/carts/tirth
+docker run -d --name cart --network shop-net -p 8004:8000 \
+  -e REDIS_URL=redis://shop-redis:6379/0 -e CATALOG_URL=http://catalog:8000 pagerless/cart:0.1
+```
 
 ## Kafka
 *(added in step 5.1)*

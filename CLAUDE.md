@@ -43,6 +43,8 @@ The user said: "I have no idea what is going on even though everything ran on my
 - Images must be loaded into kind after building: `kind load docker-image <img>:<tag> --name pagerless`.
 - Services with a dependency: `/health` = liveness (never checks dependencies), `/ready` = readiness (checks them). Fail fast with short timeouts → 503.
 - Money is stored as integers of the smallest unit (`price_cents`).
+- Dev Redis: `./scripts/dev-redis.sh` (container `shop-redis`, AOF, volume `shop-redis-data`, network `shop-net`). Redis clients must use retry + backoff on connection errors; multi-step Redis logic that reads then writes must be atomic (Lua).
+- Service-to-service HTTP calls: short timeout, a specific "X unavailable" 503, and readiness never depends on soft dependencies.
 - Dev MongoDB: `./scripts/dev-mongo.sh` (container `shop-mongo`, volume `shop-mongo-data`, network `shop-net`). Service tests run against it in their own `<service>_test` database.
 - Keep RAM in mind (16 GB Mac): low replica counts, short Prometheus/Loki retention.
 - LLM access goes through the `LLMClient` interface (ADR-0003); never hard-code a provider.
