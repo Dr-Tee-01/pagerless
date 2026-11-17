@@ -23,6 +23,7 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="python -m pagerless.agent")
     p.add_argument("alert", help="what fired, in plain words")
     p.add_argument("--max-steps", type=int, default=10)
+    p.add_argument("--out", help="write the investigation (report + trail) as JSON to this path (used by the eval)")
     args = p.parse_args()
 
     llm = from_env(log=lambda m: print(f"   ⚠️ {m}"))
@@ -42,9 +43,9 @@ def main() -> None:
             print(f"   ✗ {x}")
         print(f"   fix: {r['suggested_fix']}")
     REPORTS.mkdir(exist_ok=True)
-    path = REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    path = Path(args.out) if args.out else REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
     path.write_text(json.dumps(inv.to_dict(), indent=1, default=str))
-    print(f"\n💾 {path.relative_to(REPORTS.parents[1])}")
+    print(f"\n💾 {path}")
 
 
 if __name__ == "__main__":

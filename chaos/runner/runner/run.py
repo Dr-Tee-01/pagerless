@@ -108,9 +108,10 @@ class DeployFault:
 
 
 def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldown: int = 120,
-                 observe: int | None = None, log=print) -> dict:
+                 observe: int | None = None, on_injected=None, log=print) -> dict:
     """observe: seconds to keep the fault before removing it (default: the scenario's own observe_seconds).
-    Chaos Mesh faults with a `duration` still end by themselves when that runs out."""
+    Chaos Mesh faults with a `duration` still end by themselves when that runs out.
+    on_injected(run_id, injected_at): called right after injection (the eval pages the agent from it)."""
     run_id = uuid.uuid4().hex
     fault = DeployFault(scenario, run_id) if isinstance(scenario, BadDeploy) else ChaosFault(scenario, run_id, observe)
     log(f"▶ run {run_id[:8]}  scenario={scenario.name}")
@@ -149,6 +150,8 @@ def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldo
         with store.ground_truth_collection() as gt:
             gt.update_one({"run_id": run_id}, {"$set": {"status": "injected", "targets": targets,
                                                         "timeline.injected_at": utc(injected_at)}})
+        if on_injected:
+            on_injected(run_id, injected_at)
         time.sleep(observe if observe is not None else scenario.observe_seconds)
     except Exception as exc:  # noqa: BLE001 - record any failure in the answer key, then clean up
         with store.ground_truth_collection() as gt:
