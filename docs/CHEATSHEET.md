@@ -124,6 +124,11 @@ kubectl -n playground port-forward svc/hello 8000:80   # reach the Service from 
 docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' $(docker ps --filter name=pagerless -q)
 ```
 
+## Before every commit (step 2.1)
+```bash
+git add . && ./scripts/check-secrets.sh && git commit -m "…"   # blocks if a live cluster password is staged
+```
+
 ## Helm (step 2.1)
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts

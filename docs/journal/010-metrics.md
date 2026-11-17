@@ -100,6 +100,7 @@ Replace the ad-hoc measuring of Phase 1 with a **standard, always-on metrics sys
 |---|---|---|
 | Dashboard "Pods not ready = 1" permanently | The finished seed Job pod counted as not ready | Running-and-not-ready + Pending |
 | Dashboard "No data" for error rate / 429s | No matching series → empty result | `… or vector(0)` |
+| Commit-time leak check printed `❌  leaked` ×3 (blank names), and the commit went through anyway | zsh didn't split `"ns name key"` into words, so the lookups were empty, and `grep -F ""` matches everything. The check also didn't stop the commit | Verified per secret against the commit and **all git history: 0 occurrences** (a false alarm). Replaced by `scripts/check-secrets.sh` (bash; refuses empty values with exit 2; exit 1 on a real leak), tested with a real staged leak |
 | (expected, not a bug) A outage produced 504s, not only 502s | Requests already waiting on, or sent through, connections to catalog pods that were shutting down or gone | Recorded. The exact mix depends on connection state; see open questions |
 
 ## 🤔 Decisions made

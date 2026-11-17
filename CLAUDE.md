@@ -58,4 +58,4 @@ The user said: "I have no idea what is going on even though everything ran on my
 - Other projects' containers are running on this Mac (`orderbook-postgres`, `orderbook-pgadmin`): never touch them.
 - Keep RAM in mind (16 GB Mac): low replica counts, short Prometheus/Loki retention.
 - LLM access goes through the `LLMClient` interface (ADR-0003); never hard-code a provider.
-- Never commit secrets; use `.env` (git-ignored) and Kubernetes Secrets.
+- Never commit secrets; use `.env` (git-ignored) and Kubernetes Secrets. **Before every commit run `./scripts/check-secrets.sh`** (must exit 0; exit 1 = live password staged, exit 2 = couldn't check). Never write ad-hoc inline leak checks in zsh.

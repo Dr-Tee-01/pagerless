@@ -64,6 +64,7 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 2.1 | A pod is NotReady but still receives requests | Callers' keep-alive connections; readiness only steers new connections | Expected behaviour (journal 010). Limit connection lifetime if it matters |
 | 2026-11-17 | 2.1 | Prometheus targets permanently down (etcd, scheduler, controller-manager, kube-proxy) on kind | Bound to localhost inside kind | Disabled in `k8s/observability/values.yaml` |
 | 2026-11-17 | 2.1 | Our pods missing from Prometheus targets | PodMonitor selector/port name mismatch, or `METRICS_PORT` unset | Port must be named `metrics`, pods labelled `app`; check `curl localhost:8009/api/v1/targets` |
+| 2026-11-17 | 2.1 | Leak check reports `❌  leaked` with a blank secret name | zsh doesn't word-split `$pair`, so values were empty and `grep -F ""` matches everything | Use `./scripts/check-secrets.sh` (bash, refuses empty values) |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?
