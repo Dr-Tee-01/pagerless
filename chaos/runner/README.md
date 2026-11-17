@@ -9,6 +9,7 @@ uv run python -m runner list                       # the 10 scenarios and their 
 uv run python -m runner validate                   # server dry-run of every manifest; bad images on every worker?
 uv run python -m runner run delay-catalog          # one run (gate → jitter → record → inject → observe → remove → recover → impact → cool-down)
 uv run python -m runner run --random --count 3     # random runs back to back
+uv run python -m runner run delay-catalog --observe 240   # keep the fault 240 s (also sets the chaos duration)
 uv run python -m runner history --n 10             # the answer key
 uv run python -m runner cleanup                    # delete leftover chaos objects; roll back a bad release left running
 uv run pytest -q                                   # tests (cluster dry-run tests skip without the cluster)

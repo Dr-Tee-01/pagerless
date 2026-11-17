@@ -16,6 +16,7 @@ class LLMClient(Protocol):
         tools: list[ToolSpec] | None = None,    # tools the model MAY call (it decides)
         response_schema: dict[str, Any] | None = None,  # JSON Schema: force a JSON answer of this shape
         max_output_tokens: int = 1024,
+        tool_choice: str = "auto",                # "auto": the model decides; "none": answer in text, no tool calls
     ) -> Response:
         """Send the conversation so far; get the model's next turn (text and/or tool calls)."""
         ...

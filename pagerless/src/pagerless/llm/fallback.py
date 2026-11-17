@@ -16,12 +16,18 @@ class FallbackClient:
         self.clients = clients
         self.name = "fallback(" + ", ".join(c.name for c in clients) + ")"
         self._log = log or (lambda msg: None)
+        # STICKY: keep using the model that answered last. Gemini 3 signs its tool calls; a different
+        # model may reject a conversation carrying another model's signatures (step 4.3).
+        self.current = 0
 
     def complete(self, messages, **kwargs) -> Response:
         errors = []
-        for client in self.clients:
+        for i in range(self.current, len(self.clients)):
+            client = self.clients[i]
             try:
-                return client.complete(messages, **kwargs)
+                response = client.complete(messages, **kwargs)
+                self.current = i
+                return response
             except (RateLimited, Unavailable) as exc:
                 errors.append(f"{client.name}: {type(exc).__name__}")
                 self._log(f"{client.name} failed ({type(exc).__name__}); trying the next model")

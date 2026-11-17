@@ -335,6 +335,15 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Investigation loop (step 4.3)
+```bash
+cd chaos/runner && uv run python -m runner run partition-catalog-mongo --jitter 0 --observe 240   # a fault that lasts
+cd pagerless && uv run python -m pagerless.agent "gateway 5xx error rate above 5% for the last minute"
+uv run python -m pagerless.agent --max-steps 6 "gateway p95 latency above 1 s for the last 2 minutes"
+ls pagerless/reports/                                            # full trails (steps, tokens, report)
+```
+LogQL group-by with ids normalised: `sum by (msg) (count_over_time({app="gateway"} | json | label_format msg=`{{ regexReplaceAll "[0-9a-f]{24}" .msg "<id>" }}` [15m]))`
+
 ## Agent identity & tools (step 4.2)
 ```bash
 kubectl apply -k k8s/pagerless                                   # ServiceAccount + read-only RBAC (k8s-up.sh does it)

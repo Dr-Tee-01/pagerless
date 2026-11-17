@@ -58,7 +58,11 @@ class GeminiClient:
         out: list[dict] = []
         for m in messages:
             if m.role == "user":
-                out.append({"role": "user", "parts": [{"text": m.text}]})
+                # Right after tool results (also a user turn), add the text to the same turn.
+                if out and out[-1]["role"] == "user":
+                    out[-1]["parts"].append({"text": m.text})
+                else:
+                    out.append({"role": "user", "parts": [{"text": m.text}]})
             elif m.role == "assistant":
                 # Send Gemini's own content back verbatim when we have it: Gemini 3 rejects a
                 # follow-up whose functionCall parts lost their thoughtSignature.
@@ -81,7 +85,7 @@ class GeminiClient:
                     out.append({"role": "user", "parts": [part]})
         return out
 
-    def _body(self, messages, system, tools, response_schema, max_output_tokens) -> dict:
+    def _body(self, messages, system, tools, response_schema, max_output_tokens, tool_choice="auto") -> dict:
         body: dict[str, Any] = {"contents": self._contents(messages),
                                 "generationConfig": {"maxOutputTokens": max_output_tokens}}
         if system:
@@ -89,6 +93,7 @@ class GeminiClient:
         if tools:
             body["tools"] = [{"functionDeclarations": [
                 {"name": t.name, "description": t.description, "parameters": t.parameters} for t in tools]}]
+            body["toolConfig"] = {"functionCallingConfig": {"mode": "NONE" if tool_choice == "none" else "AUTO"}}
         if response_schema:
             body["generationConfig"] |= {"responseMimeType": "application/json", "responseJsonSchema": response_schema}
         return body
@@ -145,8 +150,9 @@ class GeminiClient:
             raise Unavailable(message)
         raise LLMError(message)                  # 400/403/404: a bug or a bad key; retrying won't help
 
-    def complete(self, messages, *, system=None, tools=None, response_schema=None, max_output_tokens=1024) -> Response:
-        body = self._body(messages, system, tools, response_schema, max_output_tokens)
+    def complete(self, messages, *, system=None, tools=None, response_schema=None, max_output_tokens=1024,
+                 tool_choice="auto") -> Response:
+        body = self._body(messages, system, tools, response_schema, max_output_tokens, tool_choice)
         attempt = 0
         while True:
             try:

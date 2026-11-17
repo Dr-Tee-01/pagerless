@@ -93,14 +93,27 @@ def get_deploy_history(api: KubeAPI, service: str) -> dict:
             "replicaset": rs["metadata"]["name"],
             "image": rs["spec"]["template"]["spec"]["containers"][0]["image"],
             "change_cause": ann.get(CHANGE_CAUSE),
-            "created_s_ago": _age_s(rs["metadata"].get("creationTimestamp"), now),
+            # When this ReplicaSet was FIRST created. Re-releasing an identical template REUSES the old
+            # ReplicaSet, so this can be hours old for a release rolled out a minute ago (journal 018);
+            # use rollout.last_change_s_ago for "when did the current release go out".
+            "first_created_s_ago": _age_s(rs["metadata"].get("creationTimestamp"), now),
             "replicas": rs["spec"].get("replicas", 0),
             "ready": rs.get("status", {}).get("readyReplicas", 0),
             "current": ann.get(REVISION) == current_rev,
         })
     st = d.get("status", {})
+    progressing = next((c for c in st.get("conditions", []) if c["type"] == "Progressing"), {})
+    current = next((r for r in releases if r["current"]), None)
+    previous = next((r for r in releases if current and r["revision"] < current["revision"]), None)
+    rollout = {
+        # lastUpdateTime of Progressing changes whenever the rollout makes progress: the best "release time".
+        "last_change_s_ago": _age_s(progressing.get("lastUpdateTime"), now),
+        "current_image": current["image"] if current else None,
+        "previous_image": previous["image"] if previous else None,     # what `kubectl rollout undo` goes back to
+        "previous_revision": previous["revision"] if previous else None,
+    }
     return {
-        "service": service, "kind": "Deployment",
+        "service": service, "kind": "Deployment", "rollout": rollout,
         "desired": d["spec"].get("replicas"), "updated": st.get("updatedReplicas", 0),
         "available": st.get("availableReplicas", 0), "unavailable": st.get("unavailableReplicas", 0),
         "conditions": {c["type"]: f'{c["status"]} ({c.get("reason")})' for c in st.get("conditions", [])},

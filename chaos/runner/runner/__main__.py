@@ -46,7 +46,7 @@ def cmd_run(args) -> None:
     else:
         sys.exit(f"unknown scenario {args.scenario!r}; see `python -m runner list`")
     for name in names:
-        run_scenario(SCENARIOS[name], jitter_max=args.jitter, cooldown=args.cooldown)
+        run_scenario(SCENARIOS[name], jitter_max=args.jitter, cooldown=args.cooldown, observe=args.observe)
 
 
 def cmd_history(args) -> None:
@@ -86,6 +86,7 @@ def main() -> None:
     r.add_argument("--count", type=int, default=1)
     r.add_argument("--jitter", type=int, default=30, help="max random seconds before injecting")
     r.add_argument("--cooldown", type=int, default=120, help="seconds to wait after recovery")
+    r.add_argument("--observe", type=int, default=None, help="seconds to keep the fault (default: the scenario's own)")
     r.set_defaults(fn=cmd_run)
     h = sub.add_parser("history")
     h.add_argument("--n", type=int, default=10)
