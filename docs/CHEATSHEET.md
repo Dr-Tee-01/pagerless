@@ -335,6 +335,19 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## LLM client (step 4.1): from `pagerless/`
+```bash
+uv run python -m pagerless.llm ask "What is CrashLoopBackOff?"   # text + tokens + latency (spends 1 free request)
+uv run python -m pagerless.llm tools                             # tool-calling loop on canned data (~3 requests)
+uv run python -m pagerless.llm json                              # structured diagnosis (1 request)
+uv run pytest -q                                                 # offline tests (fake network, no quota)
+PAGERLESS_LIVE_LLM=1 uv run pytest -q -k live                    # one real call
+GEMINI_MODELS=gemini-3.8-flash uv run python -m pagerless.llm ask "hi"   # force one model (no fallback)
+git check-ignore -v .env                                         # prove .env is ignored
+git status --short --ignored .env                                # "!! .env" = ignored
+```
+Gemini REST: `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent` with header `x-goog-api-key` (never the URL); `GET …/v1beta/models` lists models. 429 body → `details[].quotaId`, `retryDelay`.
+
 ## Rollouts & rollbacks / bad deploys (step 3.3)
 ```bash
 kubectl -n shop set image deploy/catalog catalog=pagerless/catalog:0.9.2          # release (creates a new ReplicaSet)

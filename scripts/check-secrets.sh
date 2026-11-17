@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Refuse to commit if any LIVE password from the cluster appears in the staged changes.
+# Refuse to commit if any LIVE password from the cluster, or any API key from .env, appears in the
+# staged changes (or if a .env file itself is staged).
 # Run before every commit:   git add . && ./scripts/check-secrets.sh && git commit ...
 #
 # Why a script (journal 010): an inline zsh one-liner didn't split "ns name key" into words, read
@@ -26,5 +27,31 @@ for entry in "${SECRETS[@]}"; do
     status=1
   fi
 done
-[[ $status -eq 0 ]] && echo "check-secrets: ✅ no live passwords in the staged changes (${#SECRETS[@]} checked)"
+checked=${#SECRETS[@]}
+
+# Step 4.1: API keys live in .env (git-ignored). Check every *_KEY / *_TOKEN / *_SECRET value in it.
+if [[ -f .env ]]; then
+  while IFS='=' read -r var value; do
+    [[ "$var" =~ ^[A-Z0-9_]+_(KEY|TOKEN|SECRET)$ ]] || continue
+    value="${value%\"}"; value="${value#\"}"
+    [[ ${#value} -ge 12 ]] || continue          # empty/placeholder: nothing to leak (never grep for "")
+    checked=$((checked + 1))
+    if grep -qF -- "$value" <<<"$staged"; then
+      echo "check-secrets: ❌ $var from .env is in the staged changes. Unstage it and rotate the key." >&2
+      status=1
+    fi
+  done < .env
+fi
+# .env itself must never be staged, even if .gitignore is changed by mistake.
+if git diff --cached --name-only | grep -qE '(^|/)\.env$'; then
+  echo "check-secrets: ❌ a .env file is staged. Run: git restore --staged <path>" >&2
+  status=1
+fi
+# Google API keys that aren't in .env (e.g. pasted into code): the well-known AIza… shape.
+if grep -qE '^\+.*AIza[0-9A-Za-z_-]{35}' <<<"$staged"; then
+  echo "check-secrets: ❌ something that looks like a Google API key (AIza…) is staged." >&2
+  status=1
+fi
+
+[[ $status -eq 0 ]] && echo "check-secrets: ✅ no live passwords or keys in the staged changes ($checked checked)"
 exit $status

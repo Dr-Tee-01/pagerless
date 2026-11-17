@@ -23,6 +23,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [15](15-chaos-engineering.md) | Chaos engineering: Chaos Mesh CRDs, blast radius, namespace fence, failure fingerprints, retry budgets | 3.1 |
 | [16](16-ground-truth-and-scenarios.md) | Ground truth: scenario lifecycle, steady-state gate, jitter, answer-key vocabulary, keeping it secret | 3.2 |
 | [17](17-rollouts-and-rollbacks.md) | Rollouts & rollbacks: revisions = ReplicaSets, rolling-update maths, stuck rollouts, change-cause, OOMKilled, StatefulSet forced rollback | 3.3 |
+| [18](18-llm-fundamentals.md) | LLM fundamentals: tokens, statelessness, tool calling, structured output, quotas & retries, provider abstraction | 4.1 |
 
 ## Coming up (in roadmap order)
 
