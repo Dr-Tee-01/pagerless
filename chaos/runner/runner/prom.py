@@ -72,4 +72,13 @@ def impact(start: float, end: float) -> dict:
             f'/ clamp_min(sum by (pod) (rate(container_cpu_cfs_periods_total{{namespace="shop",container!=""}}[1m])), 1e-9))[{w}:15s]) > 5',
             ("pod",), end),
         "peak_pods_not_ready": int(scalar(f'max_over_time(({NOT_READY})[{w}:15s])', end)),
+        # Step 3.3 (bad deploys): crashes and OOM kills, per pod
+        "container_restarts_by_pod": by_label(
+            f'sum by (pod) (increase(kube_pod_container_status_restarts_total{{namespace="shop"}}[{w}])) > 0', ("pod",), end),
+        "oom_killed_pods": sorted(by_label(
+            f'max by (pod) (max_over_time(kube_pod_container_status_last_terminated_reason{{namespace="shop",reason="OOMKilled"}}[{w}])) > 0',
+            ("pod",), end)),
+        "peak_memory_mib_by_pod": by_label(
+            f'max by (pod) (max_over_time(container_memory_working_set_bytes{{namespace="shop",container!="",container!="POD"}}[{w}])) / 1048576 > 100',
+            ("pod",), end),
     }

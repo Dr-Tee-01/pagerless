@@ -5,8 +5,10 @@
   2. JITTER    wait a random 0..N seconds, so the injection moment is unpredictable
   3. RECORD    write the ground truth (what, where, why) BEFORE injecting: status "injecting"
   4. INJECT    create the Chaos Mesh object; confirm what it actually hit (which pods); record it
+               (bad deploy, step 3.3: roll out the broken image; record the new ReplicaSet)
   5. OBSERVE   let the fault play out for the scenario's observe time
   6. REMOVE    delete the Chaos Mesh object (always, even if something went wrong)
+               (bad deploy: `kubectl rollout undo` to the revision recorded before injecting)
   7. RECOVER   wait for steady state again; record when it returned
   8. IMPACT    measure what the run cost (errors, latency, throttling) from Prometheus
   9. COOL-DOWN wait, so the next run's baseline isn't polluted by this one (lesson from journal 013)
@@ -18,9 +20,9 @@ import uuid
 from datetime import datetime, timezone
 
 from runner import k8s, prom, store
-from runner.scenarios import NS, Scenario
+from runner.scenarios import NS, BadDeploy, Scenario
 
-RUNNER_VERSION = "0.1"
+RUNNER_VERSION = "0.2"   # 0.2: bad deploys (step 3.3)
 
 
 def utc(ts: float | None = None) -> datetime:
@@ -56,13 +58,59 @@ def wait_until_injected(kind: str, name: str, timeout: int = 60) -> list[str]:
     raise TimeoutError(f"{kind}/{name} not injected within {timeout}s")
 
 
-def run_scenario(scenario: Scenario, *, jitter_max: int = 30, cooldown: int = 120, log=print) -> dict:
+class ChaosFault:
+    """Inject = create a Chaos Mesh object; remove = delete it."""
+
+    def __init__(self, scenario: Scenario, run_id: str):
+        self.manifest = scenario.manifest(run_id)
+        self.kind, self.name = scenario.chaos_kind, self.manifest["metadata"]["name"]
+        self.record = {"kind": self.kind, "namespace": NS, "name": self.name, "spec": scenario.spec}
+
+    def check_baseline(self) -> None:
+        pass
+
+    def inject(self) -> list[str]:
+        k8s.apply(self.manifest)
+        return wait_until_injected(self.kind, self.name)
+
+    def remove(self) -> None:
+        k8s.delete(self.kind, self.name, NS)
+
+
+class DeployFault:
+    """Inject = roll out the bad release; remove = roll back to the revision that was running before."""
+
+    def __init__(self, scenario: BadDeploy, run_id: str):
+        self.s = scenario
+        self.record = {"kind": "Deployment", "namespace": NS, "name": scenario.deployment,
+                       "image": scenario.image, "previous_image": scenario.good_image}
+        self.previous_revision: int | None = None
+
+    def check_baseline(self) -> None:
+        """Only start from the known-good release, fully rolled out (else the answer key is wrong)."""
+        state = k8s.deployment_state(self.s.deployment, NS, self.s.container)
+        if state["image"] != self.s.good_image or not state["rollout_complete"]:
+            raise RuntimeError(f"{self.s.deployment} is not on {self.s.good_image} (fully rolled out): {state}")
+        self.previous_revision = state["revision"]
+        self.record["previous_revision"] = state["revision"]
+
+    def inject(self) -> list[str]:
+        k8s.release(self.s.deployment, NS, self.s.container, self.s.image)
+        rs = k8s.new_replicaset(self.s.deployment, NS, self.previous_revision + 1)
+        return [f"{NS}/replicaset/{rs}"]
+
+    def remove(self) -> None:
+        if self.previous_revision is not None:
+            k8s.rollback(self.s.deployment, NS, self.previous_revision)
+
+
+def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldown: int = 120, log=print) -> dict:
     run_id = uuid.uuid4().hex
-    manifest = scenario.manifest(run_id)
-    name, kind = manifest["metadata"]["name"], scenario.chaos_kind
+    fault = DeployFault(scenario, run_id) if isinstance(scenario, BadDeploy) else ChaosFault(scenario, run_id)
     log(f"▶ run {run_id[:8]}  scenario={scenario.name}")
 
     before = wait_for_steady_state(log=log)
+    fault.check_baseline()
     log(f"   steady state OK: {before}")
     jitter = random.randint(0, jitter_max)
     log(f"   jitter: injecting in {jitter}s")
@@ -80,7 +128,7 @@ def run_scenario(scenario: Scenario, *, jitter_max: int = 30, cooldown: int = 12
             "description": scenario.description,
             "expected_symptoms": list(scenario.expected_symptoms),
         },
-        "chaos": {"kind": kind, "namespace": NS, "name": name, "spec": scenario.spec},
+        "chaos": fault.record,
         "steady_state_before": before,
         "timeline": {"planned_at": utc()},
     }
@@ -89,8 +137,7 @@ def run_scenario(scenario: Scenario, *, jitter_max: int = 30, cooldown: int = 12
 
     injected_at = removed_at = None
     try:
-        k8s.apply(manifest)
-        targets = wait_until_injected(kind, name)
+        targets = fault.inject()
         injected_at = time.time()
         log(f"   injected at {utc(injected_at):%H:%M:%S} into {targets}")
         with store.ground_truth_collection() as gt:
@@ -102,7 +149,7 @@ def run_scenario(scenario: Scenario, *, jitter_max: int = 30, cooldown: int = 12
             gt.update_one({"run_id": run_id}, {"$set": {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}})
         raise
     finally:
-        k8s.delete(kind, name, NS)  # ALWAYS remove the fault
+        fault.remove()  # ALWAYS remove the fault
         removed_at = time.time()
         log(f"   fault removed at {utc(removed_at):%H:%M:%S}")
 
@@ -121,7 +168,8 @@ def run_scenario(scenario: Scenario, *, jitter_max: int = 30, cooldown: int = 12
             "impact": cost,
         }})
     log(f"   impact: {cost['gateway_5xx']} gateway 5xx of {cost['gateway_requests']} requests; "
-        f"peak p95 {cost['peak_p95_ms_by_service']}")
+        f"peak p95 {cost['peak_p95_ms_by_service']}; restarts {cost['container_restarts_by_pod']}; "
+        f"OOMKilled {cost['oom_killed_pods']}")
     log(f"   cool-down {cooldown}s")
     time.sleep(cooldown)
     return {"run_id": run_id, "scenario": scenario.name, "impact": cost}

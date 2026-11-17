@@ -2,7 +2,7 @@
 
 **An autonomous AI SRE for Kubernetes.** It watches a microservices system, detects failures on its own, finds the root cause, fixes it safely (rollback, restart, scale), verifies the fix, and writes the postmortem — and **SRE-Bench** proves how well it works.
 
-> 🚧 Work in progress — currently in **Phase 1: ShopVerse** (**Phase 2: observability**: **Phase 3: breaking things on purpose**: observability complete (metrics, logs, traces); Chaos Mesh injects failures (pod kill, delay, partition, CPU stress); next: a scenario runner that records ground truth). See the [roadmap](docs/ROADMAP.md).
+> 🚧 Work in progress. **Done:** ShopVerse on Kubernetes (Phase 1), full observability: metrics, logs, traces (Phase 2), and failure injection with an answer key: Chaos Mesh faults plus deliberately bad releases, run by a scenario runner (Phase 3). **Next:** Phase 4, the first AI agent that diagnoses what broke. See the [roadmap](docs/ROADMAP.md).
 
 ## How it works (target architecture)
 

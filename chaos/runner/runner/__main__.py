@@ -5,7 +5,8 @@
   uv run python -m runner run delay-catalog             # one specific scenario
   uv run python -m runner run --random --count 3        # random scenarios, back to back
   uv run python -m runner history --n 10                # the answer key (latest runs)
-  uv run python -m runner cleanup                       # remove any chaos the runner left behind
+  uv run python -m runner cleanup                       # remove any chaos the runner left behind,
+                                                        # roll back a Deployment left on a bad release
 """
 
 import argparse
@@ -14,7 +15,7 @@ import sys
 
 from runner import k8s, store
 from runner.run import run_scenario
-from runner.scenarios import SCENARIOS
+from runner.scenarios import DEPLOYS, NS, SCENARIOS, BadDeploy
 
 
 def cmd_list(_args) -> None:
@@ -22,9 +23,19 @@ def cmd_list(_args) -> None:
         print(f"  {s.name:<26} {s.fault_type:<18} root cause: {s.root_cause_service:<8} {s.root_cause_component}")
 
 
+def validate_one(s) -> str:
+    if isinstance(s, BadDeploy):
+        # The API server checks the deployment and container exist; the image must be on every node.
+        out = k8s.kubectl("-n", NS, "set", "image", f"deployment/{s.deployment}", f"{s.container}={s.image}",
+                          "--dry-run=server").strip()
+        missing = k8s.nodes_missing_image(s.image)
+        return out + (f"  ⚠️ image not loaded on {missing}" if missing else "  (image on all workers)")
+    return k8s.apply(s.manifest("0" * 32), dry_run=True)
+
+
 def cmd_validate(_args) -> None:
     for s in SCENARIOS.values():
-        print(f"  {s.name:<26} {k8s.apply(s.manifest('0' * 32), dry_run=True)}")
+        print(f"  {s.name:<26} {validate_one(s)}")
 
 
 def cmd_run(args) -> None:
@@ -55,6 +66,13 @@ def cmd_cleanup(_args) -> None:
         k8s.delete(o["kind"], o["metadata"]["name"], o["metadata"]["namespace"])
         print(f"  deleted {o['kind']}/{o['metadata']['name']}")
     print(f"  {len(leftovers)} leftover(s) removed")
+    for s in {(d.deployment, d.container, d.good_image) for d in DEPLOYS.values()}:
+        name, container, good = s
+        state = k8s.deployment_state(name, NS, container)
+        if state["image"] != good:
+            print(f"  ⚠️ {name} runs {state['image']}, not {good}: rolling back to the previous revision")
+            k8s.kubectl("-n", NS, "rollout", "undo", f"deployment/{name}")
+            k8s.kubectl("-n", NS, "rollout", "status", f"deployment/{name}", "--timeout=180s")
 
 
 def main() -> None:

@@ -46,6 +46,60 @@ def any_chaos_objects() -> list[str]:
     return [f'{i["kind"]}/{i["metadata"]["namespace"]}/{i["metadata"]["name"]}' for i in json.loads(out)["items"]]
 
 
+REVISION = "deployment.kubernetes.io/revision"
+
+
+def deployment_state(name: str, namespace: str, container: str) -> dict:
+    """Image, revision number and whether the rollout has finished (all replicas updated and available)."""
+    d = get("deployment", name, namespace)
+    if d is None:
+        raise RuntimeError(f"deployment {namespace}/{name} not found")
+    image = next(c["image"] for c in d["spec"]["template"]["spec"]["containers"] if c["name"] == container)
+    st, want = d.get("status", {}), d["spec"]["replicas"]
+    done = (st.get("observedGeneration") == d["metadata"]["generation"] and st.get("updatedReplicas") == want
+            and st.get("availableReplicas") == want and st.get("replicas") == want)
+    return {"image": image, "revision": int(d["metadata"]["annotations"][REVISION]), "rollout_complete": done}
+
+
+def release(name: str, namespace: str, container: str, image: str) -> None:
+    """Roll out `image` the way a CI pipeline would: set the image, then record why (change-cause).
+
+    Order matters: the Deployment controller copies the Deployment's annotations onto the ReplicaSet
+    of the CURRENT template. Annotating before `set image` would relabel the good release's history
+    entry; annotating after lands on the new ReplicaSet. `kubectl rollout history` shows it per
+    revision. It names only the tag.
+    """
+    kubectl("-n", namespace, "set", "image", f"deployment/{name}", f"{container}={image}")
+    kubectl("-n", namespace, "annotate", "deployment", name, "--overwrite",
+            f"kubernetes.io/change-cause=release {image.rsplit(':', 1)[1]}")
+
+
+def new_replicaset(name: str, namespace: str, revision: int, timeout: int = 30) -> str:
+    """The ReplicaSet the Deployment created for `revision` (what a release actually is in Kubernetes)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for rs in json.loads(kubectl("-n", namespace, "get", "replicaset", "-o", "json"))["items"]:
+            owners = [o["name"] for o in rs["metadata"].get("ownerReferences", [])]
+            if name in owners and rs["metadata"].get("annotations", {}).get(REVISION) == str(revision):
+                return rs["metadata"]["name"]
+        time.sleep(1)
+    raise TimeoutError(f"no ReplicaSet for {name} revision {revision}")
+
+
+def rollback(name: str, namespace: str, to_revision: int, timeout: str = "180s") -> None:
+    """`kubectl rollout undo` to a specific revision, then wait for the rollout to finish."""
+    kubectl("-n", namespace, "rollout", "undo", f"deployment/{name}", f"--to-revision={to_revision}")
+    kubectl("-n", namespace, "rollout", "status", f"deployment/{name}", f"--timeout={timeout}")
+
+
+def nodes_missing_image(image: str) -> list[str]:
+    """Worker nodes whose containerd doesn't have `image` (kind nodes are Docker containers)."""
+    full = image if "/" in image.split(":")[0] and "." in image.split("/")[0] else f"docker.io/{image}"
+    nodes = subprocess.run(["kind", "get", "nodes", "--name", "pagerless"], capture_output=True, text=True).stdout.split()
+    return [n for n in nodes if not n.endswith("control-plane")
+            and subprocess.run(["docker", "exec", n, "crictl", "inspecti", full], capture_output=True).returncode != 0]
+
+
 def secret_value(namespace: str, name: str, key: str) -> str:
     raw = kubectl("-n", namespace, "get", "secret", name, "-o", f"jsonpath={{.data.{key}}}")
     return base64.b64decode(raw).decode()
