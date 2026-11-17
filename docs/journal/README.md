@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [013](013-chaos-mesh.md) | 2026-11-17 | 3.1 Chaos Mesh | Chaos Mesh fenced to `shop`; pod-kill, network delay, partition, CPU stress, each with a fingerprint; MongoDB looked slow but was innocent; chaos found a retry-budget bug (504 → honest 503, p95 10 s → 2.4 s) |
 | [012](012-traces.md) | 2026-11-17 | 2.3 Traces | OpenTelemetry in every service (+ manual httpx2 spans) → Tempo; logs ↔ traces linked; one add-to-cart = 9 spans in 6 ms; 504s explained as ConnectTimeout (ICMP rate limit + SYN retries); observability now installs first. **Phase 2 done, M2 ✅** |
 | [011](011-logs.md) | 2026-11-17 | 2.2 Logs | JSON logs + request IDs across services; Loki + Alloy via Helm; follow one request in one query; errors grouped by constant messages; Job immutability + tag-reuse lessons |
 | [010](010-metrics.md) | 2026-11-17 | 2.1 Metrics | RED metrics in every service; kube-prometheus-stack via Helm; ShopVerse dashboard as code (fixed 2 dashboard bugs); 3 incidents with distinct metric fingerprints; proved readiness only steers NEW connections |

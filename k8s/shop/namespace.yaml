@@ -3,3 +3,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: shop
+  annotations:
+    # Step 3.1: Chaos Mesh may inject failures ONLY into namespaces with this annotation
+    # (chaos/chaos-mesh-values.yaml sets enableFilterNamespace: true).
+    chaos-mesh.org/inject: enabled

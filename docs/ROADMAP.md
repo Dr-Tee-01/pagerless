@@ -54,7 +54,7 @@ Tick the box when a step is done and link its journal entry.
 
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
-| ⬜ | **3.1 Chaos Mesh** | Chaos engineering, CRDs, blast radius | Install Chaos Mesh; pod-kill + latency experiments | You see the failure in Grafana |
+| ✅ | **3.1 Chaos Mesh** → [journal](journal/013-chaos-mesh.md) | Chaos engineering, CRDs, blast radius | Install Chaos Mesh; pod-kill + latency experiments | You see the failure in Grafana |
 | ⬜ | **3.2 Scenario runner** | Ground truth, reproducible experiments | Script that injects a random fault and records what/when/where in MongoDB | Every injected fault has a ground-truth record |
 | ⬜ | **3.3 Bad deploys** | Rollouts, ReplicaSets, rollback, image tags | A "v2" of a service with a memory leak / bad config | `kubectl rollout undo` fixes it manually |
 

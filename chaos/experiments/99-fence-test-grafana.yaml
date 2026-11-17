@@ -1,0 +1,17 @@
+# SAFETY TEST (step 3.1): an experiment that tries to kill Grafana in the `observability` namespace.
+# It must NOT work: chaos/chaos-mesh-values.yaml sets enableFilterNamespace: true, and only `shop`
+# carries the chaos-mesh.org/inject=enabled annotation.
+#   kubectl apply -f chaos/experiments/99-fence-test-grafana.yaml   → expect: nothing selected, Grafana untouched
+#   kubectl -n observability delete podchaos fence-test-grafana
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: fence-test-grafana
+  namespace: observability
+spec:
+  action: pod-kill
+  mode: all
+  selector:
+    namespaces: [observability]
+    labelSelectors:
+      app.kubernetes.io/name: grafana

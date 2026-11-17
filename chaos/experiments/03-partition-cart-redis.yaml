@@ -1,0 +1,27 @@
+# Experiment 3 (step 3.1): cut the network between cart and Redis for 60 s. Only that ONE link:
+# Redis keeps running, the gateway can still reach Redis, cart can still reach catalog.
+#   kubectl apply -f chaos/experiments/03-partition-cart-redis.yaml
+#   kubectl -n shop delete networkchaos partition-cart-redis
+# Compare with step 2.1, where Redis was scaled to 0 (a DNS failure, everyone affected).
+# Expected: cart's Redis calls TIME OUT (packets silently dropped), cart goes not-ready, cart
+# requests fail with 503; the gateway's rate limiter is unaffected (no fail_open).
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: partition-cart-redis
+  namespace: shop
+spec:
+  action: partition
+  mode: all
+  selector:
+    namespaces: [shop]
+    labelSelectors:
+      app: cart
+  direction: both         # drop traffic in both directions between cart and Redis
+  target:
+    mode: all
+    selector:
+      namespaces: [shop]
+      labelSelectors:
+        app: redis
+  duration: "60s"

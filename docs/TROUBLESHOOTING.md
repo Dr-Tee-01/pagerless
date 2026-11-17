@@ -79,6 +79,11 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-17 | 2.3 | 504s from the gateway while the upstream has 0 pods | `ConnectTimeout`: ICMP rejections rate-limited (1/s), so TCP SYN retries outlast the 3 s timeout | Expected; restore the pods. Check spans' `error.type` |
 | 2026-11-17 | 2.3 | A wrapper script reports exit 1 although the real command succeeded | Last command `[ $rc != 0 ] && …` returns 1 when rc = 0 | Use `if …; then …; fi` or end with `; true` |
 | 2026-11-17 | 2.3 | Can't open Grafana Explore anonymously | Explore needs the Editor role | Use the dashboard's trace panel, or log in as admin |
+| 2026-11-17 | 3.1 | Chaos experiments "succeed" but nothing happens | chaos-daemon uses the wrong container runtime (chart default `docker`) | `chaosDaemon.runtime: containerd`, `socketPath: /run/containerd/containerd.sock` |
+| 2026-11-17 | 3.1 | Experiment: `Selected=False`, event `Failed to select targets: no pod is selected` | Target namespace isn't annotated `chaos-mesh.org/inject: enabled` (the fence), or the labels don't match | Intended for anything but `shop`; otherwise check `selector` labels |
+| 2026-11-17 | 3.1 | Gateway 504 "cart timed out" when cart can't reach Redis | cart's retry budget longer than the gateway's timeout (fixed in cart 0.7) | Keep the total retry budget < caller timeout (cart test enforces it) |
+| 2026-11-17 | 3.1 | Experiment results look odd: "baseline" already high | The previous experiment's effects still inside the baseline window | Wait ~2 min between experiments |
+| 2026-11-17 | 3.1 | `Blocked: sleep N followed by …` | Harness rule against leading long sleeps | Until-loops on real conditions; `run_in_background` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

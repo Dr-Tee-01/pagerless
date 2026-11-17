@@ -1,0 +1,16 @@
+# Experiment 1 (step 3.1): kill ONE catalog pod, as if it crashed.
+#   kubectl apply -f chaos/experiments/01-pod-kill-catalog.yaml     (happens once, immediately)
+#   kubectl -n shop delete podchaos pod-kill-catalog                  (clean up the record)
+# Expected: Kubernetes replaces the pod; the second catalog copy carries traffic; ~0 customer errors.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-kill-catalog
+  namespace: shop
+spec:
+  action: pod-kill        # delete the pod immediately (no graceful shutdown)
+  mode: one               # pick ONE matching pod at random (blast radius: half of catalog)
+  selector:
+    namespaces: [shop]
+    labelSelectors:
+      app: catalog

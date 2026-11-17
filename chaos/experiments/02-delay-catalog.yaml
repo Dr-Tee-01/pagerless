@@ -1,0 +1,25 @@
+# Experiment 2 (step 3.1): catalog's network becomes slow: +300 ms (±50 ms) on every packet it SENDS,
+# for 2 minutes, then Chaos Mesh removes the delay automatically.
+#   kubectl apply -f chaos/experiments/02-delay-catalog.yaml
+#   kubectl -n shop delete networkchaos delay-catalog        (stop early / clean up)
+# How: chaos-daemon enters each catalog pod's network namespace and adds a `tc netem` delay rule.
+# Expected: catalog answers slowly (its replies are delayed) AND its own MongoDB queries are slowed
+# (the query packets it sends are delayed too). Slow, but not broken: few or no errors.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: delay-catalog
+  namespace: shop
+spec:
+  action: delay
+  mode: all               # every catalog pod
+  selector:
+    namespaces: [shop]
+    labelSelectors:
+      app: catalog
+  delay:
+    latency: "300ms"
+    jitter: "50ms"
+    correlation: "25"
+  direction: to           # packets leaving the selected pods
+  duration: "2m"          # removed automatically afterwards

@@ -1,0 +1,22 @@
+# Experiment 4 (step 3.1): burn CPU inside ONE gateway pod for 90 s.
+#   kubectl apply -f chaos/experiments/04-cpu-stress-gateway.yaml
+#   kubectl -n shop delete stresschaos cpu-stress-gateway
+# How: chaos-daemon starts stress workers inside the pod's own cgroup, so they compete with the
+# gateway for its 500m CPU limit. Expected: that pod gets CPU-throttled, requests through it slow
+# down, the other gateway pod is unaffected. Saturation (USE), not an error.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: cpu-stress-gateway
+  namespace: shop
+spec:
+  mode: one               # ONE gateway pod: blast radius = half the front door
+  selector:
+    namespaces: [shop]
+    labelSelectors:
+      app: gateway
+  stressors:
+    cpu:
+      workers: 2          # two busy-loop workers
+      load: 100           # each tries to use 100% of a CPU
+  duration: "90s"

@@ -80,7 +80,7 @@ services:
 
   cart:
     build: ./services/cart
-    image: pagerless/cart:0.6
+    image: pagerless/cart:0.7
     environment:
       REDIS_URL: redis://redis:6379/0
       CATALOG_URL: http://catalog:8000

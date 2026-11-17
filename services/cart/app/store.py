@@ -30,13 +30,15 @@ def connect() -> None:
     _redis = redis.from_url(
         url,
         decode_responses=True,        # give us str instead of bytes
-        socket_timeout=2,             # fail fast (503) if Redis is down...
-        socket_connect_timeout=2,
-        # ...but survive a Redis RESTART. The client keeps a pool of open connections; a restart
-        # kills them, and without retries the next request hit a dead one:
-        # "Connection closed by server" -> one 503 after every restart (journal 005).
-        # Now: reconnect and retry up to 3 times, waiting 50 ms, 100 ms, 200 ms (capped at 500 ms).
-        retry=Retry(ExponentialBackoff(cap=0.5, base=0.05), retries=3),
+        # Fail fast if Redis is unreachable, and survive a Redis RESTART (dead pooled connections):
+        #  - journal 005: without retries, every Redis restart caused one 503 ("Connection closed by server")
+        #  - journal 013: with 2 s timeouts x 4 attempts, a network PARTITION made cart wait ~10 s, longer
+        #    than the gateway's 3 s budget for cart, so the gateway answered 504 "cart timed out" and
+        #    hid the real cause (Redis). Timeouts must shrink inward (gateway 3 s > cart's whole Redis budget).
+        # Now the worst case is 3 attempts x 0.5 s + backoff (0.05 + 0.1 s) ≈ 1.7 s < 3 s.
+        socket_timeout=0.5,
+        socket_connect_timeout=0.5,
+        retry=Retry(ExponentialBackoff(cap=0.25, base=0.05), retries=2),
         retry_on_error=[ConnectionError, TimeoutError],
         health_check_interval=15,     # ping connections idle for >15 s before reusing them
     )

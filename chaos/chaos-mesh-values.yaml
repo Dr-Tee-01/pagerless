@@ -1,0 +1,30 @@
+# Chaos Mesh: injects failures from inside Kubernetes (step 3.1). Chart chaos-mesh/chaos-mesh, pinned 2.8.8.
+#   helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh --version 2.8.8 -n chaos --create-namespace \
+#     -f chaos/chaos-mesh-values.yaml          (scripts/k8s-up.sh does this)
+#
+# Two parts:
+#   controller-manager  watches our experiment objects (PodChaos, NetworkChaos, StressChaos...) and
+#                       decides what to break, where, and for how long
+#   chaos-daemon        one PRIVILEGED pod per node that actually does it (enters a pod's network
+#                       namespace to add delay with `tc`, runs stress processes, kills containers)
+
+chaosDaemon:
+  # kind nodes run containerd, not Docker (the chart's default). Wrong runtime = no faults injected.
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 256Mi}
+
+controllerManager:
+  replicaCount: 1               # default 3 (high availability); one is plenty on a laptop
+  # SAFETY FENCE: only namespaces annotated `chaos-mesh.org/inject=enabled` can be targeted
+  # (just `shop`, see k8s/shop/namespace.yaml). Monitoring and the cluster's own pods are off-limits,
+  # so an experiment can never break the tools we use to watch it.
+  enableFilterNamespace: true
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+dashboard:
+  create: false                 # Chaos Mesh's web UI: we define experiments as YAML in git instead

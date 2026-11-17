@@ -123,3 +123,13 @@ def test_cart_expires_after_ttl(client, monkeypatch):
     assert client.get("/carts/c1").json()["item_count"] == 1
     time.sleep(1.5)
     assert client.get("/carts/c1").json()["items"] == []  # Redis deleted it by itself
+
+
+def test_redis_worst_case_wait_fits_inside_the_gateways_budget():
+    """Journal 013: cart's total time on an unreachable Redis must stay well below the gateway's 3 s
+    timeout for cart, so cart answers its own 503 (naming Redis) before the gateway gives up with 504."""
+    store.connect()
+    kwargs = store._r().connection_pool.connection_kwargs
+    attempts = kwargs["retry"]._retries + 1
+    worst_case = attempts * max(kwargs["socket_connect_timeout"], kwargs["socket_timeout"]) + 0.5  # + backoff margin
+    assert worst_case < 3.0, f"cart could wait ~{worst_case:.1f} s for Redis; the gateway only waits 3 s"

@@ -325,8 +325,22 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
-## Chaos Mesh
-*(added in step 3.1)*
+## Chaos Mesh (step 3.1)
+```bash
+kubectl apply -f chaos/experiments/02-delay-catalog.yaml        # start an experiment
+kubectl -n shop get podchaos,networkchaos,stresschaos           # what's running
+kubectl -n shop get networkchaos delay-catalog -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}'
+#   Selected / AllInjected / AllRecovered / Paused
+kubectl -n shop get networkchaos delay-catalog -o jsonpath='{.status.experiment.desiredPhase}'   # Run → Stop when duration ends
+kubectl -n shop annotate networkchaos delay-catalog experiment.chaos-mesh.org/pause=true          # pause (remove to resume)
+kubectl -n shop delete networkchaos delay-catalog               # stop now / clean up
+kubectl get podchaos,networkchaos,stresschaos -A                # leftovers anywhere?
+kubectl get ns shop -o jsonpath='{.metadata.annotations}'       # the fence annotation
+python3 chaos/observe.py <start_unix> <end_unix>                # peak vs baseline of key signals
+kubectl -n loadgen set env deploy/loadgen LOAD_SHAPE=constant USERS=30   # steady load for experiments
+kubectl -n loadgen set env deploy/loadgen USERS- && kubectl apply -k k8s/loadgen   # back to the day curve
+```
+Experiment files: `01-pod-kill-catalog`, `02-delay-catalog`, `03-partition-cart-redis`, `04-cpu-stress-gateway`, `99-fence-test-grafana` (must select nothing). Leave a **cool-down** of a couple of minutes between experiments.
 
 ## PromQL (step 2.1)
 ```promql

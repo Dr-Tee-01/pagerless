@@ -6,7 +6,7 @@
 #   2. build our images                                          docker compose build
 #   3. load every image into the worker nodes                    (public ones via a single-platform archive)
 #   4. create the database passwords (if missing)                scripts/k8s-secrets.sh
-#   5. observability FIRST: Prometheus + Grafana, Loki + Alloy, Tempo (Helm), PodMonitor + dashboard
+#   5. platform FIRST: Prometheus + Grafana, Loki + Alloy, Tempo, Chaos Mesh (Helm), PodMonitor + dashboard
 #   6. apply the shop and wait until everything is ready         kubectl apply -k k8s/shop
 #   7. the fake shoppers                                         kubectl apply -k k8s/loadgen
 #
@@ -20,6 +20,7 @@ KPS_VERSION=93.3.1   # kube-prometheus-stack chart, pinned (step 2.1)
 LOKI_VERSION=7.6.0   # grafana/loki chart, pinned (step 2.2)
 ALLOY_VERSION=1.16.0 # grafana/alloy chart, pinned (step 2.2)
 TEMPO_VERSION=1.24.4 # grafana/tempo chart, pinned (step 2.3)
+CHAOS_VERSION=2.8.8  # chaos-mesh chart, pinned (step 3.1)
 PLATFORM="linux/$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -80,13 +81,14 @@ done
 step "4/7 secrets"
 ./scripts/k8s-secrets.sh
 
-step "5/7 observability: Prometheus + Grafana, Loki + Alloy, Tempo"
+step "5/7 platform: Prometheus + Grafana, Loki + Alloy, Tempo, Chaos Mesh"
 # BEFORE the shop: otherwise the apps start sending traces to a Tempo that doesn't exist yet,
 # and the first minutes of spans are dropped (journal 012: 189 export errors until Tempo was ready).
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
 helm repo add grafana https://grafana.github.io/helm-charts >/dev/null 2>&1 || true
+helm repo add chaos-mesh https://charts.chaos-mesh.org >/dev/null 2>&1 || true
 # A failed refresh is not fatal: versions are pinned and usually cached (journal 011).
-helm repo update prometheus-community grafana >/dev/null 2>&1 || echo "warning: helm repo update failed; using the cached chart index"
+helm repo update prometheus-community grafana chaos-mesh >/dev/null 2>&1 || echo "warning: helm repo update failed; using the cached chart index"
 helm upgrade --install kps prometheus-community/kube-prometheus-stack --version "$KPS_VERSION" \
   --namespace observability --create-namespace -f k8s/observability/values.yaml --wait --timeout 15m
 # Logs (step 2.2): Loki stores and searches them, Alloy collects them from the pods.
@@ -97,6 +99,9 @@ helm upgrade --install alloy grafana/alloy --version "$ALLOY_VERSION" \
 # Traces (step 2.3): Tempo stores them; services send them via OTLP (OTEL_EXPORTER_OTLP_ENDPOINT in shop-config).
 helm upgrade --install tempo grafana/tempo --version "$TEMPO_VERSION" \
   --namespace observability -f k8s/observability/tempo-values.yaml --wait --timeout 10m
+# Chaos Mesh (step 3.1): injects failures; fenced to namespaces annotated chaos-mesh.org/inject=enabled (only shop).
+helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh --version "$CHAOS_VERSION" \
+  --namespace chaos --create-namespace -f chaos/chaos-mesh-values.yaml --wait --timeout 10m
 python3 k8s/observability/dashboards/build_shopverse.py >/dev/null   # regenerate dashboard JSON
 kubectl apply -k k8s/observability                                  # PodMonitor + ShopVerse dashboard
 
