@@ -98,7 +98,7 @@ def test_llm_failure_is_recorded_not_raised():
 
 def test_the_prompt_contains_nothing_from_the_answer_key():
     text = (prompts.SYSTEM + prompts.FINAL + json.dumps(prompts.REPORT_SCHEMA)).lower()
-    for leak in ("sre_bench", "ground_truth", "scenario", "chaos", "sb-", "0.9.1", "0.9.3", "build_variant",
+    for leak in ("sre_bench", "ground_truth", "scenario", "chaos", "sb-", "0.9.1", "0.9.3", "0.10.1", "0.10.3", "build_variant",
                  "pod-kill", "partition-catalog", "memory-leak", "error-spike", "crash-on-start"):
         assert leak not in text, leak
     assert set(prompts.FAULT_TYPES) >= {"pod_crash", "network_latency", "network_partition", "cpu_saturation", "bad_deploy"}

@@ -122,7 +122,7 @@ Three broken releases of catalog, each a classic real-world bad deploy, rolled o
 - "Our trace store, Tempo, was OOMKilled during the same step. Fixing its memory limit didn't help, because a StatefulSet won't replace a crash-looping pod. I did a forced rollback, then quarantined a poisoned WAL block that needed more than 1 Gi to complete."
 
 ## ❓ Open questions / revisit later
-- **Unhandled exceptions lack `request_id`/`trace_id`** (uvicorn logs them after our middleware exits): catch them in our own middleware and log with context, before Phase 4 relies on log ↔ trace links.
+- **Unhandled exceptions lack `request_id`/`trace_id`** (uvicorn logs them after our middleware exits): catch them in our own middleware and log with context, before Phase 4 relies on log ↔ trace links. → ✅ **fixed 2026-11-18**, see the addendum below.
 - **Access-log `msg` embeds the concrete path** (`GET /products/<id> -> 500`), breaking the constant-message rule: use the route template (needs all three services and new versions).
 - Tempo's memory is a 200–585 Mi sawtooth: watch it; consider sampling < 100% or the newer (non-deprecated) Tempo chart.
 - Inspect the quarantined Tempo block (`/var/tempo-quarantine` on `pagerless-worker2`), then delete it.
@@ -132,3 +132,22 @@ Three broken releases of catalog, each a classic real-world bad deploy, rolled o
 
 ## ⏭ Next step
 **Phase 4.1 LLM fundamentals:** the first piece of the AI agent. Needs a decision from you first: which LLM provider and API key (it costs money).
+
+## 🩹 Addendum 2026-11-18: crash lines now keep their context
+Fixes the open question above. Done on branch `fix/logs-context` after step 4.4.
+
+| # | Command | What it did | Result |
+|---|---|---|---|
+| 1 | Edit `services/{catalog,cart,gateway}/app/logs.py` (identical) | The logging middleware now catches an unhandled exception itself: logs `unhandled exception` (logger `unhandled`) with `request_id`, `trace_id`, route and `error`, marks the span ERROR with the exception, answers a plain 500. The access line uses the **route template** (`GET /products/{product_id} -> 500`), the raw path goes in a `path` field | |
+| 2 | New `tests/test_logs_context.py` ×3; `uv run pytest -q` in each service | A crash line has ids; access message is the template | catalog 28, cart 28, gateway 27 passed |
+| 3 | Bump versions (code changed; tags are immutable): catalog **0.10** (bad 0.10.1-3), cart **0.8**, gateway **0.7** in compose, `k8s/shop`, `k8s-up.sh`, runner scenarios, leak-guard test | | runner 26, pagerless 41 passed |
+| 4 | `./scripts/k8s-up.sh` | Build, load into kind, roll out | 6 images built + loaded on both workers; 3 Deployments rolled out |
+| 5 | `kubectl -n shop annotate deploy/<svc> kubernetes.io/change-cause="release <v>" --overwrite` ×3 | Name the releases in `rollout history` | catalog revision 22 = `release 0.10` |
+| 6 | `uv run python -m runner validate` | New bad images on every worker? | all three "(image on all workers)" |
+| 7 | 💥 `uv run python -m runner run bad-deploy-catalog-errors --jitter 0 --observe 60 --cooldown 0` | A real crash burst to look at | 214 × 5xx of 1,638 requests; rolled back; recovered after 114 s |
+| 8 | LogQL `{namespace="shop", app="catalog"} \| json \| logger="unhandled"` (via Grafana's Loki proxy) | Do crash lines have context now? | **200/200 with `request_id` and `trace_id`**, `route: /products`, `error: RuntimeError: pricing rule not found for product` |
+| 9 | LogQL `sum by (msg) (count_over_time(... \| logger="access" \| status=~"5.." [3m]))` | Are access messages templates? | 2 series only: `GET /products -> 500` (125), `GET /products/{product_id} -> 500` (92) |
+| 10 | Tempo `/api/traces/<trace_id>` (via Grafana's proxy) | Is the trace marked failed? | catalog `GET /products` = `STATUS_CODE_ERROR` with an `exception` event; gateway spans ERROR (HTTP 500) |
+
+**What it means:** the agent can now go from an error log line straight to its trace, and LogQL "group by message" stays small during an error burst (no per-product series).
+

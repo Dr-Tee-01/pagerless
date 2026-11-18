@@ -94,9 +94,9 @@ def test_release_sets_the_image_before_annotating(monkeypatch):
 
     calls = []
     monkeypatch.setattr(k8s, "kubectl", lambda *a, **kw: calls.append(a) or "")
-    k8s.release("catalog", NS, "catalog", "pagerless/catalog:0.9.3")
-    assert calls[0][2:4] == ("set", "image") and calls[0][-1] == "catalog=pagerless/catalog:0.9.3"
-    assert calls[1][2] == "annotate" and calls[1][-1] == "kubernetes.io/change-cause=release 0.9.3"
+    k8s.release("catalog", NS, "catalog", "pagerless/catalog:0.10.3")
+    assert calls[0][2:4] == ("set", "image") and calls[0][-1] == "catalog=pagerless/catalog:0.10.3"
+    assert calls[1][2] == "annotate" and calls[1][-1] == "kubernetes.io/change-cause=release 0.10.3"
 
 
 def test_deploy_fault_refuses_to_start_from_a_bad_baseline(monkeypatch):
@@ -104,11 +104,11 @@ def test_deploy_fault_refuses_to_start_from_a_bad_baseline(monkeypatch):
     from runner.run import DeployFault
 
     fault = DeployFault(DEPLOYS["bad-deploy-catalog-errors"], "0" * 32)
-    state = {"image": "pagerless/catalog:0.9.1", "revision": 7, "rollout_complete": True}
+    state = {"image": "pagerless/catalog:0.10.1", "revision": 7, "rollout_complete": True}
     monkeypatch.setattr(k8s, "deployment_state", lambda *a: state)
     with pytest.raises(RuntimeError):
         fault.check_baseline()                      # a bad release is still running
-    state.update(image="pagerless/catalog:0.9", rollout_complete=False)
+    state.update(image="pagerless/catalog:0.10", rollout_complete=False)
     with pytest.raises(RuntimeError):
         fault.check_baseline()                      # good image, but a rollout is still in progress
     state["rollout_complete"] = True

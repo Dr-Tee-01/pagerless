@@ -13,6 +13,13 @@ then shows the request's whole journey across services.
 Trace ids (step 2.3): every line also carries trace_id/span_id of the active OpenTelemetry span.
 
 Access log: one line per request (method, path, route, status, duration_ms). 5xx -> ERROR, else INFO.
+The message uses the ROUTE TEMPLATE ("GET /products/{product_id} -> 500"), never the concrete path:
+messages with ids made every product its own message, which broke log grouping in Loki (journal 018).
+
+Unhandled exceptions (journal 015): caught HERE, while the request id and trace are still active,
+logged as "unhandled exception" with request_id/trace_id + the traceback, recorded on the trace span,
+and answered with a plain 500. (Before, uvicorn logged them after our middleware had exited, with
+no request context.)
 Probes (/health, /ready) and /metrics are not logged (noise). uvicorn's own access log is disabled.
 
 The same file is copied into catalog, cart and gateway (keep them identical).
@@ -28,7 +35,9 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
 REQUEST_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
 SKIP_PATHS = {"/health", "/ready", "/metrics"}
@@ -94,6 +103,7 @@ def setup(service: str) -> None:
 def install(app: FastAPI) -> None:
     """Request id + one access-log line per request."""
     access = logging.getLogger("access")
+    errors = logging.getLogger("unhandled")
 
     @app.middleware("http")
     async def request_id_and_access_log(request: Request, call_next):
@@ -103,16 +113,27 @@ def install(app: FastAPI) -> None:
         started = time.perf_counter()
         status = 500
         try:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception as exc:  # noqa: BLE001 - log with context, answer 500, never crash the server
+                route = request.scope.get("route")
+                errors.exception("unhandled exception", extra={
+                    "method": request.method, "path": request.url.path, "route": route.path if route else None,
+                    "error": f"{type(exc).__name__}: {exc}"})
+                span = trace.get_current_span()
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
+                response = JSONResponse({"detail": "internal server error"}, status_code=500)
             status = response.status_code
             response.headers["X-Request-ID"] = request_id
             return response
         finally:
             if request.url.path not in SKIP_PATHS:
                 route = request.scope.get("route")
+                template = route.path if route else "<unmatched>"
                 access.log(
                     logging.ERROR if status >= 500 else logging.INFO,
-                    "%s %s -> %s", request.method, request.url.path, status,
+                    "%s %s -> %s", request.method, template, status,
                     extra={"method": request.method, "path": request.url.path,
                            "route": route.path if route else None, "status": status,
                            "duration_ms": round((time.perf_counter() - started) * 1000, 1)},

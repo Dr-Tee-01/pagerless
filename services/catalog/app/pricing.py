@@ -1,7 +1,7 @@
 """Pricing rules: the hook points for the deliberate "bad release" builds (step 3.3). TESTING ONLY.
 
 A release is "bad" when its image was BUILT with a BUILD_VARIANT (Dockerfile build-arg):
-    docker build --build-arg BUILD_VARIANT=memory-leak -t pagerless/catalog:0.9.1 services/catalog
+    docker build --build-arg BUILD_VARIANT=memory-leak -t pagerless/catalog:0.10.1 services/catalog
 Normal images are built without it, so these functions do nothing.
 
 Variants (each mimics a classic real-world bad deploy):
