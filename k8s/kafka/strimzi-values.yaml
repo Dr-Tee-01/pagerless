@@ -1,0 +1,8 @@
+# Strimzi operator (step 5.1). Chart strimzi/strimzi-kafka-operator, pinned 1.3.1 (Kubernetes 1.32+;
+# Kafka 4.2.0-4.3.1, KRaft only). Installed by k8s-up.sh:
+#   helm upgrade --install strimzi strimzi/strimzi-kafka-operator --version 1.3.1 -n kafka -f k8s/kafka/strimzi-values.yaml
+# The operator watches only its own namespace (kafka): the Kafka cluster lives there too.
+watchAnyNamespace: false
+resources:
+  requests: {cpu: 50m, memory: 256Mi}
+  limits: {memory: 384Mi}

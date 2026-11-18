@@ -1,0 +1,13 @@
+# A practice topic for step 5.1: 3 partitions so two consumers in one group can split them.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: demo
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 3600000                  # 1 hour
