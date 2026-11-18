@@ -140,6 +140,10 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 6.3 | Drain3 merged `GET … -> 200` and `-> 500` into `-> <*>` | One differing token becomes a wildcard | Use the structured `msg` as the pattern; Drain only for free text (`error`, Redis) |
 | 2026-11-18 | 6.3 | Redis "down" gave `Name or service not known`, not `Connection refused` | Scaling the StatefulSet to 0 removes the pod; its headless Service then has no DNS record | `kubectl -n shop exec redis-0 -- kill 1`: same address, nothing listening → refused |
 | 2026-11-18 | 6.3 | A recurring error showed as a "spike", not "new" | The previous incident was inside the training hour | Expected; consider a cooldown or excluding alerting minutes from training |
+| 2026-11-18 | 6.4 | Loki 400 `maximum number of series (500) reached` grouping by msg over the morning | Before the logging fix, access messages contained product/cart ids | `label_format msg=` + `regexReplaceAll` to mask ids before `sum by (msg)` |
+| 2026-11-18 | 6.4 | Grafana 502, log `Proxy request failed … timeout awaiting response headers` | A long, busy Loki query | Slice queries (30 min counts, 10 min raw), select `level` as a label, retry once |
+| 2026-11-18 | 6.4 | Loki `ResourceExhausted … grpc: received message larger than max` | Error lines with full tracebacks, 1,000s per page | `| json msg, error | line_format "{{.msg}}\t{{.error}}" | keep app, level` (return only what's needed) |
+| 2026-11-18 | 6.4 | `incident-eval`: `FileNotFoundError` | The correlator run had failed; my `grep` filtered its traceback away | Read the tail of a failing command unfiltered |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

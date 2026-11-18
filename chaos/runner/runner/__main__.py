@@ -8,6 +8,7 @@
   uv run python -m runner eval --runs 10                 # step 4.4: inject → page the agent → grade (hours!)
   uv run python -m runner eval-report                   # accuracy from sre_bench.agent_results
   uv run python -m runner detect-eval <alerts.json>     # a detector's precision/recall/MTTD (step 6.2)
+  uv run python -m runner incident-eval <incidents.json> # the correlator: incidents per fault, top suspect (step 6.4)
   uv run python -m runner cleanup                       # remove any chaos the runner left behind,
                                                         # roll back a Deployment left on a bad release
 """
@@ -134,6 +135,9 @@ def main() -> None:
     de = sub.add_parser("detect-eval", help="grade a detector's alert windows (JSON) against the answer key")
     de.add_argument("file")
     de.set_defaults(fn=cmd_detect_eval)
+    ie = sub.add_parser("incident-eval", help="grade the correlator's incidents (JSON) against the answer key")
+    ie.add_argument("file")
+    ie.set_defaults(fn=lambda args: __import__("runner.detect_eval", fromlist=["x"]).evaluate_incidents_file(args.file))
     sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
     args = p.parse_args()
     args.fn(args)

@@ -42,3 +42,15 @@ def test_detector_grading_counts_precision_recall_and_time_to_detect():
     g = grade(alerts, truths)
     assert (g["precision"], g["recall"], g["mttd_median_s"]) == (0.5, 0.5, 30)
     assert g["recall_by_type"] == {"network_latency": "1/1", "pod_crash": "0/1"} and g["missed"] == ["pod-kill-cart"]
+
+
+def test_incident_grading():
+    from runner.detect_eval import grade_incidents
+    truths = [{"run_id": "a", "start": 100, "end": 400, "root_cause_service": "catalog"},
+              {"run_id": "b", "start": 1000, "end": 1300, "root_cause_service": "cart"}]
+    incidents = [{"start": 120, "end": 380, "alerts": 30, "top_service": "catalog"},
+                 {"start": 1010, "end": 1100, "alerts": 20, "top_service": "gateway"},
+                 {"start": 1150, "end": 1200, "alerts": 5, "top_service": "cart"},
+                 {"start": 5000, "end": 5100, "alerts": 3, "top_service": "cart"}]
+    g = grade_incidents(incidents, truths)
+    assert (g["detected"], g["split"], g["false_incidents"], g["top_suspect_right"]) == (2, 1, 1, 1)

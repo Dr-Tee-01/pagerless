@@ -16,7 +16,7 @@ Tick the box when a step is done and link its journal entry.
 | M1 ✅ | **App runs on Kubernetes** | ShopVerse (3 services + MongoDB + Redis) running on a local cluster, with load traffic | 1 |
 | M2 ✅ | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
 | M3 ✅ | **🎯 MVP: AI explains what broke** (reached 2026-11-18, 7/10) | Inject a failure → the agent writes a correct root-cause report | 4 |
-| M4 | **Detects on its own** | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
+| M4 ✅ | **Detects on its own** (reached 2026-11-18: 7/9 faults, 360 alerts → 9 incidents) | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
 | M5 | **Fixes itself, safely** | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
 | M6 | **Proven with numbers** | SRE-Bench: MTTD, MTTR, root-cause accuracy across 200 injected failures | 9 |
 | M7 | **Portfolio-ready** | README with charts, demo video, blog post | 10 |
@@ -82,7 +82,7 @@ Tick the box when a step is done and link its journal entry.
 | ✅ | **6.1 Baselines** → [journal](journal/023-baselines.md) | Seasonality, z-scores, why static thresholds fail | Seasonal baseline detector on metrics | Flags injected latency; ignores normal peaks |
 | ✅ | **6.2 Isolation Forest** → [journal](journal/024-isolation-forest.md) | Unsupervised anomaly detection, precision/recall | Multivariate metric detector | Precision/recall measured vs ground truth |
 | ✅ | **6.3 Log templates** → [journal](journal/025-log-patterns.md) | Log parsing with Drain3, rare-pattern detection | "New or suddenly frequent log pattern" detector | Detects `Connection refused` burst |
-| ⬜ | **6.4 Correlator** | Alert grouping, service dependency graph, Redis sliding windows | Groups anomalies into incidents | 50 alerts → 1 incident with ranked suspects |
+| ✅ | **6.4 Correlator** → [journal](journal/026-correlator.md) | Alert grouping, service dependency graph, Redis sliding windows | Groups anomalies into incidents | 50 alerts → 1 incident with ranked suspects |
 
 ## Phase 7 — Smarter agent *(week 10)*
 

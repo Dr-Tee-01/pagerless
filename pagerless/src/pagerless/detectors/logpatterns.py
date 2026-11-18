@@ -18,7 +18,6 @@ Rules, per 1-minute window, against the training window (the hour before):
 
 from __future__ import annotations
 
-import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -32,8 +31,15 @@ NEW_MIN = 3
 SPIKE_FACTOR = 10.0
 SPIKE_MIN = 10
 
-STRUCTURED = 'sum by (app, level, msg) (count_over_time({namespace="shop"} | json | __error__="" | msg != "" [1m]))'
-DETAILS = '{namespace="shop"} | json | __error__="" | level=~"WARNING|ERROR"'
+# Ids inside messages are masked BEFORE grouping (Loki allows 500 series per query, journal 018): before the
+# 2026-11-18 logging fix, access messages held real product / cart ids ("GET /products/6a1f… -> 200").
+_MASK = ('label_format msg=`{{ regexReplaceAll "/carts/[^/ ]+" (regexReplaceAll "[0-9a-f]{24,32}" .msg "<id>") "/carts/<id>" }}`')
+STRUCTURED = 'sum by (app, level, msg) (count_over_time({namespace="shop"} | json | __error__="" | msg != "" | ' + _MASK + ' [1m]))'
+# `level` is a Loki LABEL (Alloy sets it): selecting on it uses the index instead of parsing every line.
+# ...and Loki returns only msg + error per line (line_format; keep drops the extracted labels): full lines
+# with tracebacks exceeded Loki's internal message size ("grpc: received message larger than max").
+DETAILS = ('{namespace="shop", level=~"WARNING|ERROR"} | json msg, error | __error__="" | error != "" '
+           '| line_format "{{.msg}}\\t{{.error}}" | keep app, level')
 UNSTRUCTURED = '{namespace="shop", app="redis"}'
 
 
@@ -66,13 +72,10 @@ def collect(start: float, end: float, drain: TemplateMiner) -> PatternCounts:
             if v > 0:
                 pc.add(key, t - 60, v)                    # count_over_time at t covers (t-60, t]
     for t, labels, line in lines(DETAILS, start, end):
-        try:
-            rec = json.loads(line)
-        except ValueError:
-            continue
-        if rec.get("error"):
-            tpl = drain.add_log_message(str(rec["error"]))["template_mined"]
-            pc.add(f"{labels.get('app', '?')} · {rec.get('level', '-')} · {rec.get('msg', '')} | {tpl}", t)
+        msg, _, error = line.partition("\t")
+        if error:
+            tpl = drain.add_log_message(error)["template_mined"]
+            pc.add(f"{labels.get('app', '?')} · {labels.get('level', '-')} · {msg} | {tpl}", t)
     for t, labels, line in lines(UNSTRUCTURED, start, end):
         pc.add(f"{labels.get('app', '?')} · {drain.add_log_message(line.strip())['template_mined']}", t)
     return pc
