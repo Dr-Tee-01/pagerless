@@ -5,6 +5,7 @@
     uv run python -m pagerless.detectors watch                 # live: score the newest point every 30 s
     uv run python -m pagerless.detectors iforest --train 2026-11-17T13:00/2026-11-18T03:00 \
         --test 2026-11-18T03:00/2026-11-18T12:30 --out alerts.json   # 6.2; grade with: runner detect-eval
+    uv run python -m pagerless.detectors logs --test 2026-11-18T16:30/2026-11-18T16:45   # 6.3: new / spiking log patterns
 
 The baseline learns each point's "normal" from the days BEFORE it (6 simulated days of 10 min), so the
 first 3 days of the range are only history. Times are UTC.
@@ -49,7 +50,14 @@ def main() -> None:
     f.add_argument("--test", required=True, help="START/END (UTC ISO)")
     f.add_argument("--quantile", type=float, default=0.98)
     f.add_argument("--out", help="write the alert windows (JSON) for `runner detect-eval`")
+    lg = sub.add_parser("logs")
+    lg.add_argument("--test", required=True, help="START/END (UTC ISO)")
+    lg.add_argument("--train-minutes", type=float, default=60, help="training = this many minutes before START")
+    lg.add_argument("--out", help="write the alert windows (JSON) for `runner detect-eval`")
     a = ap.parse_args()
+    if a.cmd == "logs":
+        run_logs(a)
+        return
     if a.cmd == "iforest":
         run_iforest(a)
         return
@@ -98,6 +106,28 @@ def run_iforest(a) -> None:
     print(f"{len(wins)} alert windows; alerting {flags.mean():.1%} of the test rows")
     if a.out:
         json.dump({"detector": f"iforest q{a.quantile}", "range": [te0, te1], "windows": wins}, open(a.out, "w"))
+        print(f"wrote {a.out}")
+
+
+def run_logs(a) -> None:
+    import json
+
+    from pagerless.detectors.logpatterns import collect, detect, miner, windows
+
+    te0, te1 = (parse_time(x) for x in a.test.split("/"))
+    tr0 = te0 - a.train_minutes * 60
+    drain = miner()                                   # one Drain for both, so templates line up
+    train, test = collect(tr0, te0, drain), collect(te0, te1, drain)
+    found = detect(train, test, a.train_minutes)
+    print(f"logs: trained on {utc(tr0)}→{utc(te0)} ({len(train.counts)} patterns), tested {utc(te0)}→{utc(te1)} "
+          f"({len(test.counts)} patterns); {len(found)} findings")
+    for f in found[:40]:
+        usual = "never seen" if f.kind == "new" else f"usually {f.usual_per_min:.1f}/min"
+        print(f"   🚨 {utc(f.minute)} {f.kind:<5} ×{f.count:<5.0f} ({usual})  {f.pattern[:150]}")
+    wins = windows(found)
+    print(f"{len(wins)} alert windows: " + ", ".join(f"{utc(w0)}–{utc(w1)}" for w0, w1 in wins))
+    if a.out:
+        json.dump({"detector": "log patterns", "range": [te0, te1], "windows": wins}, open(a.out, "w"))
         print(f"wrote {a.out}")
 
 

@@ -137,6 +137,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 6.2 | Isolation Forest recall 36 % at q 0.99 | 8 % of training rows were faults (yesterday's scenario building): the threshold landed above most fault scores (contamination) | Threshold chosen on validation; combine with the baseline (6.4) |
 | 2026-11-18 | 6.2 | Model trained on yesterday's clean time flagged 38-94 % of today's normal time | Drift: releases, restarts, memory levels changed overnight | Train on recent data (unsupervised); prefer rates over absolute memory |
 | 2026-11-18 | 6.2 | `ModuleNotFoundError: No module named 'pymongo'` in a grader script run from `pagerless/` | The agent project deliberately has no Mongo driver | `uv run --with pymongo python script.py` (grader-side only) |
+| 2026-11-18 | 6.3 | Drain3 merged `GET … -> 200` and `-> 500` into `-> <*>` | One differing token becomes a wildcard | Use the structured `msg` as the pattern; Drain only for free text (`error`, Redis) |
+| 2026-11-18 | 6.3 | Redis "down" gave `Name or service not known`, not `Connection refused` | Scaling the StatefulSet to 0 removes the pod; its headless Service then has no DNS record | `kubectl -n shop exec redis-0 -- kill 1`: same address, nothing listening → refused |
+| 2026-11-18 | 6.3 | A recurring error showed as a "spike", not "new" | The previous incident was inside the training hour | Expected; consider a cooldown or excluding alerting minutes from training |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

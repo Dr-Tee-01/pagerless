@@ -335,6 +335,14 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Log patterns (step 6.3): from `pagerless/`
+```bash
+uv run python -m pagerless.detectors logs --test 2026-11-18T16:30/2026-11-18T16:45 --train-minutes 60   # new / spiking patterns
+uv run python -m pagerless.detectors logs --test <A>/<B> --out /tmp/logs.json && (cd ../chaos/runner && uv run python -m runner detect-eval /tmp/logs.json)
+curl -s -G 'http://localhost:8008/api/datasources/proxy/uid/loki/loki/api/v1/query_range' --data-urlencode 'query=sum by (app, level, msg) (count_over_time({namespace="shop"} | json | __error__="" | msg != "" [1m]))' --data-urlencode "start=<ns>" --data-urlencode "end=<ns>" --data-urlencode step=60s   # pattern counts per minute, server-side
+kubectl -n shop scale statefulset/redis --replicas=0     # 💥 Redis down: cart logs "Connection refused" (scale back to 1 after!)
+```
+
 ## Isolation Forest (step 6.2)
 ```bash
 cd pagerless && uv run python -m pagerless.detectors iforest --train 2026-11-17T13:00/2026-11-18T03:00 --test 2026-11-18T08:30/2026-11-18T12:30 --out /tmp/alerts.json

@@ -30,6 +30,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0024](0024-telemetry-pipeline.md) | Telemetry pipeline: Alloy fans out to Kafka (OTLP JSON), chaos filtered at the source | Accepted |
 | [0025](0025-seasonal-baseline.md) | Seasonal baseline: per-slot median/MAD over 6 earlier days, clock-aligned season, Prometheus first | Accepted |
 | [0026](0026-isolation-forest.md) | Isolation Forest: 16 shop features, unsupervised, threshold chosen on validation, graded by the runner | Accepted |
+| [0027](0027-log-patterns.md) | Log patterns: structured msg first, Drain3 for error text and plain-text logs, Loki as the source | Accepted |
 
 ## Template
 
