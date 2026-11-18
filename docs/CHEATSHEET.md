@@ -335,6 +335,14 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Correlator (step 6.4): from `pagerless/` (needs `docker compose up -d redis`)
+```bash
+uv run python -m pagerless.correlator run --from 2026-11-18T16:00 --to 2026-11-18T16:45                 # all detectors → incidents + suspects
+uv run python -m pagerless.correlator run --from <A> --to <B> --out /tmp/inc.json && (cd ../chaos/runner && uv run python -m runner incident-eval /tmp/inc.json)
+docker compose exec redis redis-cli -n 2 --scan --pattern 'pagerless:corr:*'                             # the correlator's keys (sorted sets per incident)
+kubectl -n observability logs loki-0 -c loki --since=5m | grep -i level=error                            # why a Loki query failed (series limit, gRPC size)
+```
+
 ## Log patterns (step 6.3): from `pagerless/`
 ```bash
 uv run python -m pagerless.detectors logs --test 2026-11-18T16:30/2026-11-18T16:45 --train-minutes 60   # new / spiking patterns

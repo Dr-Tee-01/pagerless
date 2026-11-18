@@ -74,3 +74,36 @@ def evaluate_file(path: str, log=print) -> dict:
     if g["missed"]:
         log(f"   missed: {g['missed']}")
     return g
+
+
+def grade_incidents(incidents: list[dict], truths: list[dict]) -> dict:
+    """Correlator output (step 6.4): per fault, how many incidents overlap it (ideal 1) and whether the
+    top suspect is the answer key's root-cause service; incidents overlapping no fault are false."""
+    per_fault, top_right = [], 0
+    for t in truths:
+        hits = [i for i in incidents if overlaps(i["start"], i["end"], t["start"], t["end"])]
+        per_fault.append(len(hits))
+        if hits and hits[0]["top_service"] == t["root_cause_service"]:
+            top_right += 1
+    false = [i for i in incidents if not any(overlaps(i["start"], i["end"], t["start"], t["end"]) for t in truths)]
+    return {"faults": len(truths), "incidents": len(incidents), "false_incidents": len(false),
+            "detected": sum(n > 0 for n in per_fault), "split": sum(n > 1 for n in per_fault),
+            "top_suspect_right": top_right, "alerts_total": sum(i["alerts"] for i in incidents)}
+
+
+def evaluate_incidents_file(path: str, log=print) -> dict:
+    d = json.load(open(path))
+    truths = truth_windows(*d["range"])
+    for t in truths:
+        with store.ground_truth_collection() as gt:
+            t["root_cause_service"] = gt.find_one({"run_id": t["run_id"]})["ground_truth"]["root_cause_service"]
+    g = grade_incidents(d["incidents"], truths)
+    log(f"📊 correlator: {g['alerts_total']} alerts → {g['incidents']} incidents; faults detected {g['detected']}/{g['faults']}, "
+        f"split into >1 incident {g['split']}, false incidents {g['false_incidents']}; "
+        f"top suspect = root-cause service {g['top_suspect_right']}/{g['faults']}")
+    for t in truths:
+        hits = [i for i in d["incidents"] if overlaps(i["start"], i["end"], t["start"], t["end"])]
+        got = hits[0]["top_service"] if hits else "—"
+        log(f"   {'✅' if got == t['root_cause_service'] else '❌'} {t['scenario']:<26} truth {t['root_cause_service']:<8} "
+            f"top suspect {got:<8} incidents {len(hits)}  {hits[0]['suspects'][:3] if hits else ''}")
+    return g

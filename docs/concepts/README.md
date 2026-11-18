@@ -33,6 +33,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [25](25-baselines.md) | Baselines: seasonality, slots, robust z-scores (median/MAD), floors, k-of-n, look-ahead, why static thresholds fail | 6.1 |
 | [26](26-isolation-forest.md) | Isolation Forest, precision/recall trade-off, counting pitfalls, validation vs held-out, contamination, drift | 6.2 |
 | [27](27-log-patterns.md) | Log patterns: templates, Drain, masking, structured logs as templates, new vs spike | 6.3 |
+| [28](28-correlation.md) | Correlation: time grouping, Redis sorted sets as sliding windows, dependency graphs, victims vs causes | 6.4 |
 
 ## Coming up (in roadmap order)
 
