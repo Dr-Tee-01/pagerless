@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - rbac.yaml
+  - remediator-rbac.yaml     # step 8.1: the ONLY identity allowed to change the shop
+  - remediator-policy.yaml   # step 8.1: what its changes may contain

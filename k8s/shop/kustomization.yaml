@@ -16,3 +16,4 @@ resources:
   - orders.yaml       # step 5.2: checkout and its events (Kafka lives in ns kafka)
   - payment.yaml
   - notifier.yaml
+  - pdb.yaml          # step 8.1: at most one pod of each 2-replica service evicted at a time

@@ -612,3 +612,21 @@ k9s version --short
 kubectl version --client
 uv --version
 ```
+
+## Remediator (step 8.1): from `pagerless/`, as ServiceAccount pagerless/pagerless-remediator
+```bash
+uv run python -m pagerless.remediate verify                          # 25 fence checks, all dry runs
+uv run python -m pagerless.remediate scale catalog 3 --dry-run       # plan only (?dryRun=All)
+uv run python -m pagerless.remediate scale catalog 3
+uv run python -m pagerless.remediate restart cart
+uv run python -m pagerless.remediate rollback catalog [--to-revision N] [--dry-run]
+uv run python -m pagerless.remediate drain pagerless-worker [--dry-run]
+uv run python -m pagerless.remediate uncordon pagerless-worker
+tail -3 reports/actions.jsonl                                        # audit trail of real actions
+kubectl auth can-i create pods --subresource=eviction -n shop --as=system:serviceaccount:pagerless:pagerless-remediator
+kubectl get validatingadmissionpolicy pagerless-remediator-deployments -o jsonpath='{.status.typeChecking}'
+kubectl diff -k k8s/shop                                             # what an apply would really change
+kubectl -n shop get pdb                                              # disruption budgets
+kubectl -n shop get rs -l app=catalog -o json                        # revisions + revision-history annotations
+```
+

@@ -128,7 +128,7 @@ step "6/7 apply the shop"
 # delete the old Job and let apply create a fresh one.
 kubectl -n shop delete job seed --ignore-not-found
 kubectl apply -k k8s/shop
-kubectl apply -k k8s/pagerless   # the agent's read-only identity (step 4.2)
+kubectl apply -k k8s/pagerless   # the agent's read-only identity (4.2) + the remediator's fenced write identity (8.1)
 kubectl -n shop rollout status statefulset/mongo --timeout=300s
 kubectl -n shop rollout status statefulset/redis --timeout=180s
 kubectl -n shop wait job/seed --for=condition=complete --timeout=300s
