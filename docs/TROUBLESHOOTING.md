@@ -119,6 +119,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 5.1 | Kafka broker `OOMKilled` (exit 137) during a 4-consumer demo | 4 console-consumer JVMs ran inside the broker container (`kubectl exec pagerless-dual-0`), sharing its 1 GiB limit | `kafka-client` pod (k8s/kafka/client.yaml) with its own limit and `KAFKA_HEAP_OPTS=-Xmx128m`; data survived on the PVC |
 | 2026-11-18 | 5.1 | Demo script hung waiting for "4 members / 3 partitions" | Consumers exited after `--timeout-ms 30000` idle before the group settled; the until-loop had no limit | Bounded wait (`for try in $(seq 1 30)`), longer timeout |
 | 2026-11-18 | 5.1 | `Warning: --property is deprecated and will be removed in a future version. Use --reader-property instead.` | Kafka 4.3 renamed the console producer's option | `--reader-property parse.key=true --reader-property key.separator=:` |
+| 2026-11-18 | 5.2 | `loadgen` rollout: `ImagePullBackOff` for `pagerless/loadgen:0.2`; k8s-up.sh `error: timed out waiting for the condition` | I edited k8s-up.sh (0.1 → 0.2) while it was running; it had already built/loaded 0.1, the manifest asked for 0.2 | Run k8s-up.sh again. Never edit a script while it runs (bash reads it as it goes) |
+| 2026-11-18 | 5.2 | Half the mock payments failed with "amount over limit" | The $5,000 limit was a guess; seeded products average ~$5,000 and orders hold ~6 units (up to $73k) | Limit $100,000 (payment 0.2); look at real data before picking thresholds |
+| 2026-11-18 | 5.2 | orders tests: 11 errors | Local Kafka (compose) was stopped to save RAM | `docker compose up -d kafka`, run, `docker compose stop kafka` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

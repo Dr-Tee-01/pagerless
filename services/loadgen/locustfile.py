@@ -130,13 +130,29 @@ class Shopper(HttpUser):
                 self.in_cart.remove(product_id)
 
     @task(1)
-    def empty_cart(self) -> None:
-        # Stand-in for "checked out" or "gave up" until there's an orders service (Phase 5).
-        if random.random() < 0.3:
+    def checkout_or_give_up(self) -> None:
+        """Step 5.2: some full carts get checked out (→ order → payment → notification events);
+        a few shoppers give up and empty the cart instead."""
+        if not self.in_cart or random.random() >= 0.3:
+            return
+        if random.random() < 0.2:                                   # gave up
             with self.client.delete("/api/cart", catch_response=True) as r:
                 self._check(r, ok=(204,))
                 if r.status_code == 204:
                     self.in_cart.clear()
+            return
+        key = uuid.uuid4().hex                                      # one key per checkout ATTEMPT
+        with self.client.post("/api/checkout", headers={"Idempotency-Key": key}, catch_response=True) as r:
+            self._check(r, ok=(201, 409))                           # 409: the cart expired meanwhile
+            placed = r.status_code == 201
+            if r.status_code in (201, 409):
+                self.in_cart.clear()
+        if placed and random.random() < 0.1:
+            # The shopper's phone lost the answer and the app retries with the SAME key:
+            # the shop must answer with the same order (200), not charge a second time.
+            with self.client.post("/api/checkout", headers={"Idempotency-Key": key}, name="/api/checkout (retry)",
+                                  catch_response=True) as r:
+                self._check(r, ok=(200,))
 
 
 # Hourly traffic level (0..1) for a typical online shop: night trough, lunch bump, evening peak.

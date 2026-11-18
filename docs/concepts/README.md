@@ -28,6 +28,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [20](20-agent-loops.md) | Agent loops: method-driven prompts, hard limits, final structured report, validation, evidence contamination | 4.3 |
 | [21](21-evals.md) | Evals: grader/agent separation, symptom alerts, seeded plans, spacing, versioned prompts, reading accuracy, overfitting | 4.4 |
 | [22](22-kafka.md) | Kafka: topics, partitions, keys, offsets, consumer groups, lag, KRaft, Strimzi | 5.1 |
+| [23](23-event-driven.md) | Event-driven design: commands vs events, idempotency keys, outbox, at-least-once, dead letters, traces across Kafka | 5.2 |
 
 ## Coming up (in roadmap order)
 

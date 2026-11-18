@@ -10,6 +10,8 @@ data:
   MONGO_DB: "shop"
   CATALOG_URL: "http://catalog"          # Service name + port 80
   CART_URL: "http://cart"
+  ORDERS_URL: "http://orders"
+  KAFKA_BOOTSTRAP: "pagerless-kafka-bootstrap.kafka:9092"   # Strimzi's Service in ns kafka (step 5.2)
   UPSTREAM_TIMEOUT_SECONDS: "3"          # gateway -> services (must stay > cart's 2 s catalog timeout)
   RATE_LIMIT_CAPACITY: "20"
   RATE_LIMIT_REFILL_PER_SEC: "10"

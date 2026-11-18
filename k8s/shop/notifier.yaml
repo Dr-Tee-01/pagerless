@@ -1,0 +1,60 @@
+# notifier: one notification per payment event (step 5.2). Reads Kafka "payments". No Service: nothing calls it over HTTP.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier
+spec:
+  replicas: 1                                  # RAM (16 GB Mac); Kafka spreads partitions if we scale up
+  selector:
+    matchLabels:
+      app: notifier
+  template:
+    metadata:
+      labels:
+        app: notifier
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: notifier
+          image: pagerless/notifier:0.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+            - {name: metrics, containerPort: 9102}   # scraped via the PodMonitor, not in any Service
+          envFrom:
+            - configMapRef: {name: shop-config}
+          env:
+            - {name: METRICS_PORT, value: "9102"}
+            - {name: MONGO_DB, value: "notifier"}      # its OWN database (overrides shop-config's "shop")
+            - name: MONGO_USER
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: username}}
+            - name: MONGO_PASSWORD
+              valueFrom: {secretKeyRef: {name: mongo-credentials, key: password}}
+            - name: MONGO_URL
+              value: "mongodb://$(MONGO_USER):$(MONGO_PASSWORD)@mongo:27017/?authSource=admin"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 192Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+      volumes:
+        - name: tmp
+          emptyDir: {}

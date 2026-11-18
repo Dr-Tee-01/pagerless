@@ -56,14 +56,14 @@ fi
 
 step "2/7 build images"
 docker compose build --quiet
-docker build --quiet -t pagerless/loadgen:0.1 services/loadgen >/dev/null   # fake shoppers (step 1.6)
+docker build --quiet -t pagerless/loadgen:0.2 services/loadgen >/dev/null   # fake shoppers (step 1.6)
 # Bad releases of catalog for the bad-deploy scenarios (step 3.3): same code, one build-arg each.
 # Neutral version numbers, so the tag doesn't reveal the bug (the runner's answer key does).
 BAD_RELEASES="0.10.1:memory-leak 0.10.2:error-spike 0.10.3:crash-on-start"
 for r in $BAD_RELEASES; do
   docker build --quiet --build-arg BUILD_VARIANT="${r#*:}" -t "pagerless/catalog:${r%%:*}" services/catalog >/dev/null
 done
-IMAGES=$(printf '%s\n' $(docker compose config --images) pagerless/loadgen:0.1 \
+IMAGES=$(printf '%s\n' $(docker compose config --images | grep -v '^apache/kafka') pagerless/loadgen:0.2 \
   $(for r in $BAD_RELEASES; do echo "pagerless/catalog:${r%%:*}"; done) | sort -u)
 
 step "3/7 load images into $WORKERS"

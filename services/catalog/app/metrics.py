@@ -11,7 +11,7 @@ plus the built-in process_* metrics (CPU seconds, memory) from prometheus_client
 per product id would explode Prometheus ("high cardinality").
 Probe and metrics endpoints are skipped so RED reflects real traffic, not Kubernetes checking in.
 
-The same file is copied into catalog, cart and gateway (keep them identical).
+The same file is copied into every Python service (keep them identical).
 """
 
 import os

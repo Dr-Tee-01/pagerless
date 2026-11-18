@@ -37,6 +37,8 @@ class FakeNetwork:
             return httpx2.Response(503, json={"detail": "database unavailable"})
         if path == "/ready":
             return httpx2.Response(200, json={"status": "ready"})
+        if path.startswith("/orders/"):                      # an order that belongs to alice
+            return httpx2.Response(200, json={"order_id": path.rsplit("/", 1)[1], "cart_id": "alice"})
         if path == "/products/missing":
             return httpx2.Response(404, json={"detail": "product not found"})
         # Default: echo what arrived, so tests can check what the gateway forwarded.

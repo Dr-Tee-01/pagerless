@@ -13,3 +13,6 @@ resources:
   - catalog.yaml
   - cart.yaml
   - gateway.yaml
+  - orders.yaml       # step 5.2: checkout and its events (Kafka lives in ns kafka)
+  - payment.yaml
+  - notifier.yaml
