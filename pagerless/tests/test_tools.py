@@ -83,6 +83,20 @@ def test_deploy_history_is_newest_first_and_marks_current():
     # the reused ReplicaSet is 700 s old, but the rollout changed 60 s ago (journal 018)
     assert out["releases"][0]["first_created_s_ago"] >= 699 and 59 <= out["rollout"]["last_change_s_ago"] <= 62
     assert (out["rollout"]["previous_image"], out["rollout"]["previous_revision"]) == ("c:0.9", 5)
+    assert out["rollout"]["last_change_kind"].startswith("NEW IMAGE")
+
+
+def test_a_restart_with_the_same_image_is_not_called_a_release():
+    rs = lambda rev: {"metadata": {"name": f"catalog-{rev}", "creationTimestamp": ago(100),
+                                   "annotations": {k8s.REVISION: str(rev)}, "ownerReferences": [{"name": "catalog"}]},
+                      "spec": {"replicas": 0, "template": {"spec": {"containers": [{"image": "c:0.10"}]}}}, "status": {}}
+    dep = {"metadata": {"annotations": {k8s.REVISION: "8"}},
+           "spec": {"replicas": 2, "template": {"metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": "now"}}}},
+           "status": {"conditions": []}}
+    api = fake_kube({"/apis/apps/v1/namespaces/shop/deployments/catalog": dep,
+                     "/apis/apps/v1/namespaces/shop/replicasets": {"items": [rs(7), rs(8)]}})
+    kind = k8s.get_deploy_history(api, "catalog")["rollout"]["last_change_kind"]
+    assert kind.startswith("SAME IMAGE") and "rollout restart" in kind
 
 
 def test_unknown_service_is_refused_before_any_request():
@@ -147,7 +161,9 @@ def test_search_logs_scopes_to_shop_and_escapes_the_filter():
 
 def test_specs_are_read_only_and_never_generic():
     names = {s.name for s in SPECS}
-    assert names == {"get_pods", "get_deploy_history", "get_events", "query_metrics", "search_logs"}
+    # Adding a tool means reviewing it for leaks (concept 19); 7.1 added the two trace tools (journal 027).
+    assert names == {"get_pods", "get_deploy_history", "get_events", "query_metrics", "search_logs",
+                     "get_traces", "get_service_graph"}
     assert not any(w in n for n in names for w in ("exec", "kubectl", "delete", "patch", "apply", "scale", "secret"))
 
 

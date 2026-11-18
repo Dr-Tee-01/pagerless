@@ -16,7 +16,7 @@ import json
 from typing import Any, Callable
 
 from pagerless.llm import ToolCall, ToolSpec
-from pagerless.tools import k8s, observe
+from pagerless.tools import k8s, observe, traces
 from pagerless.tools.kube import KubeAPI, KubeError
 
 MAX_RESULT_CHARS = 6000
@@ -62,6 +62,23 @@ SPECS = [
                  "level": {"type": "string", "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]},
                  "minutes": {"type": "integer", "minimum": 1, "maximum": 180, "description": "Default 15."}},
               "required": ["service"]}),
+    ToolSpec("get_traces",
+             "Recent traces (Tempo) of requests that touched one service, by default only FAILING ones. For each: the "
+             "path from the entry point down to the DEEPEST failing span (where it broke; its callers only report "
+             "it), the span with the most self time (where time went), and per-trace services. Use it to tell the "
+             "origin of a failure from services that are only downstream victims.",
+             {"type": "object", "properties": {
+                 "service": {"type": "string", "enum": list(traces.TRACE_SERVICES)},
+                 "errors_only": {"type": "boolean", "description": "Default true; false = all traces (e.g. for slowness)."},
+                 "minutes": {"type": "integer", "minimum": 1, "maximum": 60, "description": "Default 10."},
+                 "min_duration_ms": {"type": "integer", "minimum": 0, "description": "Only traces slower than this."}},
+              "required": ["service"]}),
+    ToolSpec("get_service_graph",
+             "Who calls whom, from a sample of recent traces: per edge (caller → callee, including databases) the "
+             "calls, errors, error rate, median and max latency. A high error rate or latency on an edge shows "
+             "which dependency is failing.",
+             {"type": "object", "properties": {
+                 "minutes": {"type": "integer", "minimum": 1, "maximum": 60, "description": "Default 10."}}}),
 ]
 
 
@@ -76,6 +93,9 @@ class Toolbox:
             "query_metrics": lambda promql, minutes=0: observe.query_metrics(promql, int(minutes), transport=self.transport),
             "search_logs": lambda service, contains=None, level=None, minutes=15:
                 observe.search_logs(service, contains, level, int(minutes), transport=self.transport),
+            "get_traces": lambda service, errors_only=True, minutes=10, min_duration_ms=0:
+                traces.get_traces(service, bool(errors_only), int(minutes), int(min_duration_ms), transport=self.transport),
+            "get_service_graph": lambda minutes=10: traces.get_service_graph(int(minutes), transport=self.transport),
         }
 
     @classmethod
@@ -90,7 +110,7 @@ class Toolbox:
             result = fn(**call.arguments)
         except TypeError as exc:                               # wrong/missing arguments from the model
             return {"error": f"bad arguments for {call.name}: {exc}"}
-        except (ValueError, KubeError, observe.ObserveError) as exc:
+        except (ValueError, KubeError, observe.ObserveError, traces.TraceError) as exc:
             return {"error": str(exc)}
         return shrink(result)
 

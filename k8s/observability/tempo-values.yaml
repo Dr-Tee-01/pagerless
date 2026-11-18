@@ -26,6 +26,17 @@ tempo:
   resources:
     requests: {cpu: 50m, memory: 256Mi}
     limits: {memory: 1Gi}
+  # Step 7.1 incident: OOMKilled again (16 restarts) once the agent's trace tools fetched ~60 traces in a row.
+  # Fewer queries at once, fewer parallel search jobs, and a Go soft memory limit below the 1 Gi kill line
+  # (GOMEMLIMIT makes the garbage collector work harder instead of growing until the kernel kills it).
+  querier:
+    max_concurrent_queries: 2      # default 20
+  queryFrontend:
+    search:
+      concurrent_jobs: 50          # default 1000
+  extraEnv:
+    - name: GOMEMLIMIT
+      value: "850MiB"
 
 persistence:
   enabled: true

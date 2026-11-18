@@ -17,3 +17,7 @@ data:
   RATE_LIMIT_REFILL_PER_SEC: "10"
   CART_TTL_SECONDS: "86400"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo.observability.svc.cluster.local:4318"   # traces (step 2.3)
+  # Keep 1 trace in 5 (step 7.1): at ~30 req/s with 6 services, Tempo kept OOMKilling at 1 Gi.
+  # parentbased: the gateway (the root) decides; every service downstream follows, so traces stay whole.
+  OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+  OTEL_TRACES_SAMPLER_ARG: "0.2"
