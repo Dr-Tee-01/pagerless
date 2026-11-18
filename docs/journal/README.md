@@ -8,6 +8,7 @@ One entry per roadmap step, numbered in the order we did them. Each entry is a c
 |---|---|---|---|
 | [000](000-project-kickoff.md) | 2026-11-16 | Kickoff | Chose the project, scope, tools, costs; checked the machine |
 | [001](001-toolchain.md) | 2026-11-16 | 0.1 Toolchain | Installed kind, helm 4, k9s, uv + Python 3.12; folder layout; git repo |
+| [020](020-kafka-fundamentals.md) | 2026-11-18 | 5.1 Kafka fundamentals | Strimzi 1.3.1 + Kafka 4.3.1 (one KRaft node, +1.2 GiB); keyed events keep per-key order; **2 consumers split 3 partitions (2+1)**, a 4th sits idle; CLI tools inside the broker OOMKilled it → `kafka-client` pod |
 | [019](019-first-eval.md) | 2026-11-18 | 4.4 First eval | grader-side harness (separate agent process, symptom alerts, seeded plan, 780 s spacing); **7/10 (70%)**: bad deploys 3/3, partitions 3/3, delay 1/2, CPU stress 0/2 (its alert was false); 3 runs lost to a working-tree edit, re-run on the same commit; 🎯 M3 |
 | [018](018-investigation-loop.md) | 2026-11-17 | 4.3 Investigation loop | symptom alert → tools → structured report; live: bad_deploy ✅, partition ⚠️ (called latency) → prompt fix → ✅, latency ✅ (but with evidence left over from the previous run); misleading ReplicaSet age fixed in the tool; 32-55 k tokens per investigation |
 | [017](017-agent-tools.md) | 2026-11-17 | 4.2 Agent tools | read-only ServiceAccount in `shop` (6 yes / 10 no, live 403s); 5 tools as the agent; found and closed 2 leaks RBAC can't see (Chaos Mesh events in `shop`, chaos pods via `max by (pod)`); JSON-safe result caps |

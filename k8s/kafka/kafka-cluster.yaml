@@ -1,0 +1,50 @@
+# One small Kafka for the laptop (step 5.1): a single node that is both KRaft controller and broker.
+# Replication factor 1 everywhere: fine for learning, a single point of failure anywhere else.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless          # which Kafka this pool belongs to
+spec:
+  replicas: 1
+  roles: [controller, broker]              # KRaft: metadata (controller) + data (broker) in one node
+  storage:
+    type: persistent-claim
+    size: 2Gi
+    class: standard
+    deleteClaim: true                      # deleting the cluster deletes its data (laptop)
+  resources:
+    requests: {cpu: 100m, memory: 768Mi}
+    limits: {memory: 1Gi}
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 512m                             # heap well under the limit: Kafka also uses the OS page cache
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: pagerless
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.3.1
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal                     # inside the cluster only: pagerless-kafka-bootstrap.kafka:9092
+        tls: false
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      log.retention.hours: 24              # keep a day (RAM/disk on a 16 GB Mac)
+      log.retention.bytes: 268435456       # and at most 256 MB per partition
+  entityOperator:                          # manages KafkaTopic / KafkaUser resources
+    topicOperator:
+      resources: {requests: {cpu: 20m, memory: 128Mi}, limits: {memory: 256Mi}}
+    userOperator:
+      resources: {requests: {cpu: 20m, memory: 128Mi}, limits: {memory: 256Mi}}

@@ -25,6 +25,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0019](0019-agent-tools-and-access.md) | Agent tools: read-only ServiceAccount, five fixed tools, guards for what RBAC can't see | Accepted |
 | [0020](0020-investigation-loop.md) | Investigation loop: method-driven prompt, hard limits, final structured report | Accepted |
 | [0021](0021-first-eval.md) | First eval: grader-side harness, symptom alerts, seeded plan, spaced runs | Accepted |
+| [0022](0022-kafka-strimzi.md) | Kafka on kind: Strimzi operator, one KRaft node, CLI tools in their own pod | Accepted |
 
 ## Template
 

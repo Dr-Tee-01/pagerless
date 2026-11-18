@@ -115,6 +115,10 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 4.4 | `ModuleNotFoundError: No module named 'runner'` running a script from the scratchpad with `uv run python` | Python puts the script's own folder on the path, not the current folder | `PYTHONPATH=<project dir> uv run python script.py` |
 | 2026-11-18 | 4.4 | Agent answered `none` (confidence 1.0) for `cpu-stress-gateway` | The alert "p95 above 1 s" was false: CPU stress raised gateway p95 from 23 ms to ~80 ms | Known-unfair scenario in eval v1; alerts must be true when sent (Phase 6 detectors) |
 | 2026-11-18 | 4.4 | Agent called a network delay `cpu_saturation` | It read the counter `container_cpu_cfs_throttled_periods_total` raw (grows forever) instead of `rate(...[1m])` | Candidate general prompt rule for v2: counters only mean something inside `rate()` |
+| 2026-11-18 | 5.1 | Two new consumers in a group owned 0 partitions and received 0 of 12 events | Partitions are assigned a few seconds after joining; a new group starts at the newest offset, so events produced before assignment were skipped | Produce only after `--describe --members` shows all partitions owned, or consume with `--from-beginning` |
+| 2026-11-18 | 5.1 | Kafka broker `OOMKilled` (exit 137) during a 4-consumer demo | 4 console-consumer JVMs ran inside the broker container (`kubectl exec pagerless-dual-0`), sharing its 1 GiB limit | `kafka-client` pod (k8s/kafka/client.yaml) with its own limit and `KAFKA_HEAP_OPTS=-Xmx128m`; data survived on the PVC |
+| 2026-11-18 | 5.1 | Demo script hung waiting for "4 members / 3 partitions" | Consumers exited after `--timeout-ms 30000` idle before the group settled; the until-loop had no limit | Bounded wait (`for try in $(seq 1 30)`), longer timeout |
+| 2026-11-18 | 5.1 | `Warning: --property is deprecated and will be removed in a future version. Use --reader-property instead.` | Kafka 4.3 renamed the console producer's option | `--reader-property parse.key=true --reader-property key.separator=:` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

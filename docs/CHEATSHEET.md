@@ -335,6 +335,20 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Kafka (step 5.1): tools run in the `kafka-client` pod (never in the broker)
+```bash
+helm upgrade --install strimzi strimzi/strimzi-kafka-operator --version 1.3.1 -n kafka -f k8s/kafka/strimzi-values.yaml --wait   # the operator (k8s-up.sh does this)
+kubectl apply -k k8s/kafka && kubectl -n kafka wait kafka/pagerless --for=condition=Ready --timeout=600s   # Kafka + demo topic + client pod
+kubectl -n kafka get kafka,kafkanodepool,kafkatopic                        # the custom resources
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --describe --topic demo'   # partitions, leaders
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-get-offsets.sh --bootstrap-server $BOOTSTRAP --topic demo'       # newest offset per partition
+echo "order-1:hello" | kubectl -n kafka exec -i kafka-client -- sh -c 'bin/kafka-console-producer.sh --bootstrap-server $BOOTSTRAP --topic demo --reader-property parse.key=true --reader-property key.separator=:'   # key:value
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic demo --group g1 --from-beginning --max-messages 12 --formatter-property print.partition=true --formatter-property print.offset=true --formatter-property print.key=true'
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --describe --group g1'                    # CURRENT-OFFSET, LOG-END-OFFSET, LAG
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --describe --group g1 --members --verbose'  # who owns which partition
+kubectl -n kafka exec pagerless-dual-0 -- cat /sys/fs/cgroup/memory.peak   # a container's peak memory (bytes)
+```
+
 ## Crash lines (fix 2026-11-18): via Grafana's Loki proxy
 ```bash
 curl -s -G 'http://localhost:8008/api/datasources/proxy/uid/loki/loki/api/v1/query_range' --data-urlencode 'query={namespace="shop", app="catalog"} | json | logger="unhandled"' --data-urlencode 'start=<RFC3339>' --data-urlencode 'end=<RFC3339>'   # crash lines, each with request_id + trace_id
