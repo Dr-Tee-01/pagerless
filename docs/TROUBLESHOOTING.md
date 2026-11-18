@@ -172,3 +172,6 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 8.1 | `kubectl apply -k k8s/shop` says mongo/redis "configured" with no change | No-op apply report for StatefulSets | Check with `kubectl diff -k` before worrying |
 | 2026-11-18 | 8.1 | Drain "took 0 s", all evictions at once | After an eviction the Deployment still counts the terminating pod (preStop) as available | Wait for N Ready pods without `deletionTimestamp` |
 | 2026-11-18 | 8.1 | Rollback plan target = a bad release | Rollbacks renumber revisions: after a fix, "one back" is what you left | Newest earlier revision with a different image, shown in the plan; check health after (8.3) |
+| 2026-11-18 | 8.2 | Rollback plan targets the bad release with no warning | `rollout restart` creates a fresh ReplicaSet: the re-activation pattern is gone | Remediator writes `pagerless.dev/rolled-back-from`; guard refuses rollbacks to those images |
+| 2026-11-18 | 8.2 | A heuristic refusal would block the correct rollback | Re-releasing an old image re-activates its ReplicaSet, same trace as a rollback | Heuristic → approval only; refuse only on our own recorded memory |
+| 2026-11-18 | 8.2 | Approved action still refused (cooldown / budget) | By design: approval doesn't bypass the guard | Wait, or act deliberately with the operator CLI |

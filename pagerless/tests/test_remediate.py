@@ -138,3 +138,25 @@ def test_drain_evicts_stateless_pods_one_at_a_time_and_waits_for_a_real_replacem
     assert catalog_pods == [{"items": [pod("catalog-b", "catalog"), pod("catalog-c", "catalog")]}]  # polled until Ready
     assert any("redis-0 stays" in n for n in res.notes)
     assert res.after["shop_pods"] == ["redis-0"]                             # terminating pods aren't "left"
+
+
+def test_rollback_remembers_what_it_left_in_the_cluster_and_refuses_to_go_back():
+    import json as _json
+    r = rem({DEP: dep(5, "pagerless/catalog:0.10.2"),
+             RSS: {"items": [rs(3, "pagerless/catalog:0.10"), rs(5, "pagerless/catalog:0.10.2")]}})
+    r.rollback("catalog", dry_run=True)
+    memory = _json.loads(next(op["value"] for op in r.api.writes[0][2] if "rolled-back-from" in op["path"]))
+    assert list(memory) == ["pagerless/catalog:0.10.2"]                        # what we're leaving
+    # later: catalog runs 0.10 again; "rollback" would pick 0.10.2, which we left
+    d = dep(6, "pagerless/catalog:0.10")
+    d["metadata"]["annotations"]["pagerless.dev/rolled-back-from"] = _json.dumps(memory)
+    r2 = rem({DEP: d, RSS: {"items": [rs(5, "pagerless/catalog:0.10.2"), rs(6, "pagerless/catalog:0.10", history="3")]}})
+    res = r2.rollback("catalog", dry_run=True)
+    assert any(n.startswith("⛔") for n in res.notes)
+
+
+def test_reactivation_guess_ignores_images_that_ran_again():
+    from pagerless.remediate.actions import _rolled_back_from
+    # 1: A, 2: B, 3: A again (re-activation → B left at 3), 4: B again (re-activation → A left at 4)
+    revs = {3: rs(3, "A", history="1"), 4: rs(4, "B", history="2")}
+    assert _rolled_back_from(revs) == {"A": 4}                                 # B ran again at 4: not flagged

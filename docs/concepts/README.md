@@ -38,6 +38,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [30](30-rag.md) | RAG: chunking, embeddings and task types, cosine similarity, brute-force vs indexed vector search, leakage | 7.2 |
 | [31](31-live-streams.md) | Live streams: Redis pub/sub vs lists vs Kafka, Server-Sent Events vs WebSockets, subscribe-before-history | 7.3 |
 | [32](32-least-privilege-automation.md) | Least privilege for automation: three fences, RBAC limits, ValidatingAdmissionPolicy + CEL, dry runs, eviction vs delete, PodDisruptionBudgets, rollback renumbering | 8.1 |
+| [33](33-guardrails.md) | Guardrails: autonomy levels, risk rules, distributed locks, atomic budgets, kill switches, escalation, rollback memory | 8.2 |
 
 ## Coming up (in roadmap order)
 

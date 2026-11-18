@@ -36,6 +36,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0030](0030-rag.md) | RAG: hand-written runbooks, Gemini embeddings, brute-force cosine over MongoDB, past incidents off in evals | Accepted |
 | [0031](0031-live-ui.md) | Live reasoning UI: events callback, Redis pub/sub + history list, SSE, one static page, local only | Accepted |
 | [0032](0032-remediator.md) | Remediator: four actions, a separate identity, RBAC + admission policies + code, dry runs first | Accepted |
+| [0033](0033-guardrails.md) | Guardrails: per-action autonomy, one lock, 3/h budget, kill switch, rollback memory in the cluster | Accepted |
 
 ## Template
 

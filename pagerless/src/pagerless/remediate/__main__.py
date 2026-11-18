@@ -3,8 +3,14 @@
     uv run python -m pagerless.remediate rollback catalog [--to-revision N]
     uv run python -m pagerless.remediate drain pagerless-worker   /   uncordon pagerless-worker
     uv run python -m pagerless.remediate verify        # every fence, as the remediator, all dry runs
+  These direct commands are the OPERATOR's tool (a human at the keyboard). Automation goes through the
+  guard (step 8.2), which adds modes, locks, a budget and a kill switch:
+    uv run python -m pagerless.remediate request scale catalog --replicas 3 --mode auto --why "<alert>"
+    uv run python -m pagerless.remediate pending | approve <id> | deny <id> | escalations
+    uv run python -m pagerless.remediate pause "<why>" | resume
 
-Real (not dry-run) actions are appended to pagerless/reports/actions.jsonl (git-ignored): the audit trail.
+Real (not dry-run) actions are appended to pagerless/reports/actions.jsonl (git-ignored): the audit trail;
+guard decisions to pagerless/reports/guard.jsonl.
 """
 
 import argparse
@@ -109,6 +115,54 @@ def verify(rem: Remediator) -> int:
     return 1 if bad else 0
 
 
+def _show_decision(d) -> None:
+    icon = {"done": "✅", "pending": "⏳", "observed": "👀", "refused": "🛑"}.get(d.outcome, "?")
+    print(f"{icon} {d.outcome}  [{d.id}] {d.action} {d.target} {json.dumps(d.args) if d.args else ''} "
+          f"(mode {d.mode}, needs {d.needs})")
+    for n in d.plan.get("notes", []):
+        print(f"   plan • {n}")
+    for r in d.reasons:
+        print(f"   why  • {r}")
+    if d.result.get("after"):
+        print(f"   after: {json.dumps(d.result['after'])}")
+
+
+def guard_cmd(a) -> int:
+    from pagerless.remediate.guard import ESCALATIONS, Guard
+    from pagerless.ui.live import Publisher
+
+    if a.cmd in ("pause", "resume", "pending", "escalations"):
+        g = Guard(None)                                            # no cluster needed for these
+        if a.cmd == "pause":
+            g.pause(a.why)
+            print(f"⏸  remediation paused: {a.why}")
+        elif a.cmd == "resume":
+            g.resume()
+            print("▶️  remediation resumed")
+        elif a.cmd == "pending":
+            for d in g.pending():
+                print(f"⏳ [{d['id']}] {d['action']} {d['target']} {d['args']}  needs {d['needs']}: {'; '.join(d['reasons'])}")
+        else:
+            for raw in g.r.lrange(ESCALATIONS, 0, 9):
+                d = json.loads(raw)
+                print(f"{d['at']}  {d['outcome']:8} [{d['id']}] {d['action']} {d['target']}: {d['reasons'][-1]}")
+        return 0
+    try:
+        notify = Publisher()
+    except Exception:  # noqa: BLE001 - the live page is optional
+        notify = None
+    g = Guard(Remediator.as_remediator(log=print), notify=notify)
+    if a.cmd == "request":
+        args = {k: v for k, v in (("replicas", a.replicas), ("to_revision", a.to_revision)) if v is not None}
+        d = g.request(a.action, a.target, args, mode=a.mode, why=a.why)
+    elif a.cmd == "approve":
+        d = g.approve(a.id)
+    else:
+        d = g.deny(a.id)
+    _show_decision(d)
+    return 0 if d.outcome in ("done", "pending", "observed") else 2
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="python -m pagerless.remediate")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -125,8 +179,23 @@ def main() -> None:
         s.add_argument("node")
         s.add_argument("--dry-run", action="store_true")
     sub.add_parser("verify")
+    s = sub.add_parser("request", help="ask the guard (step 8.2)")
+    s.add_argument("action", choices=["rollback", "restart", "scale", "drain", "uncordon"])
+    s.add_argument("target")
+    s.add_argument("--replicas", type=int)
+    s.add_argument("--to-revision", type=int)
+    s.add_argument("--mode", choices=["observe", "approve", "auto"], default="approve")
+    s.add_argument("--why", default="")
+    for name in ("approve", "deny"):
+        sub.add_parser(name).add_argument("id")
+    sub.add_parser("pending")
+    sub.add_parser("escalations")
+    sub.add_parser("pause").add_argument("why", nargs="?", default="paused by a human")
+    sub.add_parser("resume")
     a = p.parse_args()
 
+    if a.cmd in ("request", "approve", "deny", "pending", "escalations", "pause", "resume"):
+        sys.exit(guard_cmd(a))
     rem = Remediator.as_remediator(log=print)
     if a.cmd == "verify":
         sys.exit(verify(rem))
