@@ -5,4 +5,5 @@ resources:
   - kafka-cluster.yaml
   - topic-demo.yaml
   - topics.yaml
+  - telemetry-topics.yaml
   - client.yaml

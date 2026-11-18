@@ -335,6 +335,20 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Telemetry pipeline (step 5.3)
+```bash
+./scripts/telemetry-replay.sh telemetry.logs 60 | python3 scripts/telemetry_summary.py --since-minutes 60   # replay the last hour; keep lines whose OWN time is in it
+./scripts/telemetry-replay.sh telemetry.metrics 5 2>/dev/null | head -1                       # one raw OTLP JSON message
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-get-offsets.sh --bootstrap-server $BOOTSTRAP --topic telemetry.logs'   # newest offset per partition
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-get-offsets.sh --bootstrap-server $BOOTSTRAP --topic telemetry.logs --time <epoch-ms>'   # offset AT a time (the time index)
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --group <g> --topic <t> --reset-offsets --to-datetime 2026-11-18T12:00:00.000Z --execute'   # seek a group by time
+helm template alloy grafana/alloy --version 1.16.0 -n observability -f k8s/observability/alloy-values.yaml --show-only templates/configmap.yaml   # the rendered Alloy config
+docker run --rm -v <dir>:/cfg grafana/alloy:v1.22.0 validate /cfg/config.alloy          # check an Alloy config before deploying it
+kubectl get --raw "/api/v1/namespaces/observability/pods/<alloy-pod>:12345/proxy/metrics" | grep loki_process_dropped_lines_total   # Alloy's own metrics (chaos events dropped)
+kubectl -n kafka exec pagerless-dual-0 -- sh -c 'du -sh /var/lib/kafka/*/*/telemetry.*'   # disk per partition
+```
+Alloy reloads its config in place (config-reloader sidecar); the ConfigMap reaches the pod within ~1 min. A resources change restarts the pod.
+
 ## App events (step 5.2)
 ```bash
 curl -s -X POST localhost:8007/api/checkout -H "X-User-Id: priya" -H "Idempotency-Key: $(uuidgen)"   # checkout (needs a full cart); same key again → same order, 200

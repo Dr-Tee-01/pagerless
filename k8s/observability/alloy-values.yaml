@@ -1,4 +1,5 @@
-# Grafana Alloy: collects pod logs and ships them to Loki (step 2.2). Chart grafana/alloy, pinned 1.16.0.
+# Grafana Alloy: collects pod logs and ships them to Loki (step 2.2), and since step 5.3 also copies
+# logs, shop metrics, Kubernetes events and deploys into Kafka topics (telemetry.*). Chart grafana/alloy, pinned 1.16.0.
 #   helm upgrade --install alloy grafana/alloy --version 1.16.0 -n observability -f k8s/observability/alloy-values.yaml
 # (Promtail, the older collector, is deprecated; Alloy replaces it.)
 #
@@ -12,7 +13,7 @@ controller:
 alloy:
   resources:
     requests: {cpu: 20m, memory: 64Mi}
-    limits: {memory: 256Mi}
+    limits: {memory: 512Mi}            # 5.3: + scraping and 4 Kafka exporters (peak hit 384 Mi, mostly file cache)
   configMap:
     content: |-
       // 1. Find pods in the namespaces we care about.
@@ -60,12 +61,136 @@ alloy:
         stage.labels {
           values = { level = "" }
         }
-        forward_to = [loki.write.loki.receiver]
+        forward_to = [loki.write.loki.receiver, otelcol.receiver.loki.logs.receiver]   // fan-out: Loki AND Kafka (5.3)
       }
 
       // 5. Send to Loki.
       loki.write "loki" {
         endpoint {
           url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+
+      // ── step 5.3: the same telemetry ALSO goes into Kafka, a stream detectors can read live and REPLAY ──
+      // Loki/Prometheus stay the place to search; Kafka is the tape you can rewind (2 h kept).
+      // Encoding: OTLP JSON (OpenTelemetry's standard shape), batched every 2 s.
+
+      // 6. Logs → topic telemetry.logs (the loki.process "json" above forwards here too).
+      otelcol.receiver.loki "logs" {
+        output { logs = [otelcol.processor.batch.logs.input] }
+      }
+      otelcol.processor.batch "logs" {
+        timeout             = "2s"
+        send_batch_size     = 200      // ~1 KB per log line in OTLP JSON: keep each Kafka record well under
+        send_batch_max_size = 400      // Kafka's 1 MB limit (a start-up burst of 2 MB batches was dropped)
+        output { logs = [otelcol.exporter.kafka.logs.input] }
+      }
+      otelcol.exporter.kafka "logs" {
+        brokers          = ["pagerless-kafka-bootstrap.kafka.svc:9092"]
+        protocol_version = "3.0.0"
+        logs {
+          topic    = "telemetry.logs"
+          encoding = "otlp_json"
+        }
+      }
+
+      // 7. Metrics: Alloy scrapes the shop's pods itself (port "metrics", every 30 s) and keeps only
+      //    the signals detectors need (RED, events, payments, memory/CPU) → topic telemetry.metrics.
+      //    Known gap: the metric TYPE is lost on the way (every series arrives as an OTLP gauge, histograms as
+      //    _bucket/_count/_sum series); values are complete. honor_metadata and filtering after the conversion
+      //    didn't fix it (journal 022).
+      discovery.relabel "metrics" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_port_name"]
+          regex         = "shop;metrics"
+          action        = "keep"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label  = "app"
+        }
+      }
+      prometheus.scrape "shop" {
+        targets         = discovery.relabel.metrics.output
+        scrape_interval = "30s"
+        forward_to      = [prometheus.relabel.keep.receiver]
+      }
+      prometheus.relabel "keep" {
+        rule {
+          source_labels = ["__name__"]
+          regex         = "http_requests_total|http_request_duration_seconds_(bucket|count|sum)|upstream_.*|events_.*|payments_total|notifications_total|process_resident_memory_bytes|process_cpu_seconds_total"
+          action        = "keep"
+        }
+        forward_to = [otelcol.receiver.prometheus.metrics.receiver]
+      }
+      otelcol.receiver.prometheus "metrics" {
+        output { metrics = [otelcol.processor.batch.metrics.input] }
+      }
+      otelcol.processor.batch "metrics" {
+        timeout = "5s"
+        output { metrics = [otelcol.exporter.kafka.metrics.input] }
+      }
+      otelcol.exporter.kafka "metrics" {
+        brokers          = ["pagerless-kafka-bootstrap.kafka.svc:9092"]
+        protocol_version = "3.0.0"
+        metrics {
+          topic    = "telemetry.metrics"
+          encoding = "otlp_json"
+        }
+      }
+
+      // 8. Kubernetes events in shop → topic telemetry.k8s-events; deploys (ScalingReplicaSet) also →
+      //    telemetry.deploys. Chaos Mesh's own events are DROPPED here: they name the injected fault,
+      //    i.e. the answer key (concept 19). Nothing downstream may ever see them.
+      loki.source.kubernetes_events "shop" {
+        namespaces = ["shop"]
+        log_format = "json"
+        forward_to = [loki.process.events.receiver]
+      }
+      loki.process "events" {
+        stage.drop {
+          expression          = "(?i)chaos"
+          drop_counter_reason = "chaos_mesh_event"
+        }
+        forward_to = [otelcol.receiver.loki.events.receiver, loki.process.deploys.receiver]
+      }
+      loki.process "deploys" {
+        stage.json {
+          expressions = { reason = "reason" }
+        }
+        stage.labels {
+          values = { reason = "" }
+        }
+        stage.match {
+          selector = "{reason!=\"ScalingReplicaSet\"}"
+          action   = "drop"
+        }
+        forward_to = [otelcol.receiver.loki.deploys.receiver]
+      }
+      otelcol.receiver.loki "events" {
+        output { logs = [otelcol.exporter.kafka.events.input] }
+      }
+      otelcol.exporter.kafka "events" {
+        brokers          = ["pagerless-kafka-bootstrap.kafka.svc:9092"]
+        protocol_version = "3.0.0"
+        logs {
+          topic    = "telemetry.k8s-events"
+          encoding = "otlp_json"
+        }
+      }
+      otelcol.receiver.loki "deploys" {
+        output { logs = [otelcol.exporter.kafka.deploys.input] }
+      }
+      otelcol.exporter.kafka "deploys" {
+        brokers          = ["pagerless-kafka-bootstrap.kafka.svc:9092"]
+        protocol_version = "3.0.0"
+        logs {
+          topic    = "telemetry.deploys"
+          encoding = "otlp_json"
         }
       }
