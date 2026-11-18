@@ -31,7 +31,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: catalog
-          image: pagerless/catalog:0.9
+          image: pagerless/catalog:0.10
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000

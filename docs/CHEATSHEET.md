@@ -335,6 +335,12 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Crash lines (fix 2026-11-18): via Grafana's Loki proxy
+```bash
+curl -s -G 'http://localhost:8008/api/datasources/proxy/uid/loki/loki/api/v1/query_range' --data-urlencode 'query={namespace="shop", app="catalog"} | json | logger="unhandled"' --data-urlencode 'start=<RFC3339>' --data-urlencode 'end=<RFC3339>'   # crash lines, each with request_id + trace_id
+curl -s 'http://localhost:8008/api/datasources/proxy/uid/tempo/api/traces/<trace_id>'   # the crash's trace: span status ERROR + exception event
+```
+
 ## Eval (step 4.4): from `chaos/runner`
 ```bash
 uv run python -m runner eval --runs 1 --seed 1          # one round (~6 min): check the harness
