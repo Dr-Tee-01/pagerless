@@ -161,3 +161,5 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 3. `kubectl logs <pod> -n <ns> --previous`: logs from the *crashed* container.
 4. `kubectl get events -n <ns> --sort-by=.lastTimestamp`: what happened recently?
 5. Out of memory on the Mac? `docker stats` and check the OrbStack memory usage.
+| 2026-11-18 | 7.2 | Eval: `search_knowledge` called 0 times in 10 runs | A cheap model follows the method in the prompt; a tool known only from its own description isn't picked | Check tool usage before crediting a feature; prompt method line = next experiment (needs a new eval) |
+| 2026-11-18 | 7.2 | Eval: partition-catalog-mongo answered `bad_deploy/catalog` | The previous run's `rollout undo` (14 min earlier) is a NEW IMAGE in the deploy history | Open: space runs after a bad-deploy further apart, or a general "rollback = fix" rule |

@@ -335,6 +335,20 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Knowledge base (step 7.2) and live view (step 7.3): from `pagerless/` (needs `docker compose up -d mongo redis`)
+```bash
+uv run python -m pagerless.kb index                                   # (re)embed changed runbook sections
+uv run python -m pagerless.kb search "cart 503 Timeout connecting to redis"
+uv run python -m pagerless.kb add-report reports/<file>.json          # remember a past investigation (unverified)
+uv run python -m pagerless.tools search_knowledge '{"query": "pods restarting exit 137"}'
+uv run python -m pagerless.ui                                         # live page: http://127.0.0.1:8012
+uv run python -m pagerless.agent --live "gateway 5xx error rate above 5% for the last minute"
+uv run python -m pagerless.ui replay reports/<file>.json              # re-publish a saved investigation (no quota)
+curl -s -N localhost:8012/events                                      # the raw SSE stream
+docker compose exec redis redis-cli -n 3 SUBSCRIBE pagerless:live     # watch the pub/sub channel
+caffeinate -i <command>                                               # keep the Mac awake while a long eval runs (plug it in)
+```
+
 ## Trace tools (step 7.1): from `pagerless/`
 ```bash
 uv run python -m pagerless.tools get_traces '{"service": "cart"}'                                   # failing traces: error path, deepest failing span

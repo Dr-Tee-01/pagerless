@@ -33,6 +33,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0027](0027-log-patterns.md) | Log patterns: structured msg first, Drain3 for error text and plain-text logs, Loki as the source | Accepted |
 | [0028](0028-correlator.md) | Correlator: time grouping in a Redis sorted set, topology-based suspect ranking | Accepted |
 | [0029](0029-trace-tools.md) | Trace tools for the agent, 20 % sampling, a Tempo that queries can't knock over | Accepted |
+| [0030](0030-rag.md) | RAG: hand-written runbooks, Gemini embeddings, brute-force cosine over MongoDB, past incidents off in evals | Accepted |
 
 ## Template
 

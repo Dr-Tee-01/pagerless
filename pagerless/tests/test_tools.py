@@ -163,7 +163,7 @@ def test_specs_are_read_only_and_never_generic():
     names = {s.name for s in SPECS}
     # Adding a tool means reviewing it for leaks (concept 19); 7.1 added the two trace tools (journal 027).
     assert names == {"get_pods", "get_deploy_history", "get_events", "query_metrics", "search_logs",
-                     "get_traces", "get_service_graph"}
+                     "get_traces", "get_service_graph", "search_knowledge"}      # 7.2: knowledge base (reviewed)
     assert not any(w in n for n in names for w in ("exec", "kubectl", "delete", "patch", "apply", "scale", "secret"))
 
 
