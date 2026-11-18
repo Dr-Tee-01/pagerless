@@ -144,6 +144,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 6.4 | Grafana 502, log `Proxy request failed … timeout awaiting response headers` | A long, busy Loki query | Slice queries (30 min counts, 10 min raw), select `level` as a label, retry once |
 | 2026-11-18 | 6.4 | Loki `ResourceExhausted … grpc: received message larger than max` | Error lines with full tracebacks, 1,000s per page | `| json msg, error | line_format "{{.msg}}\t{{.error}}" | keep app, level` (return only what's needed) |
 | 2026-11-18 | 6.4 | `incident-eval`: `FileNotFoundError` | The correlator run had failed; my `grep` filtered its traceback away | Read the tail of a failing command unfiltered |
+| 2026-11-18 | 7.1 | Tempo `OOMKilled` (16 restarts at 1 Gi); trace tools got `HTTP 502` / `dial tcp …:3200: connection refused` | Trace volume grew with 5.2 (6 services, Kafka spans), and the first service-graph tool fetched ~60 traces with unbounded lookups (every block searched) | 20 % sampling (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `…_ARG=0.2` in shop-config + rollout restart); time-bounded fetches; `querier.max_concurrent_queries: 2`, `search.concurrent_jobs: 50`, `GOMEMLIMIT=850MiB`: peak 881 → 268 MiB |
+| 2026-11-18 | 7.1 | Agent: `bad_deploy → catalog (release catalog 0.10)` during a latency fault | My `kubectl rollout restart` 8 min earlier looked like a release (new ReplicaSet, same image) | `get_deploy_history` reports `last_change_kind` (NEW IMAGE vs SAME IMAGE: restart/config) |
+| 2026-11-18 | 7.1 | `test_specs_are_read_only_and_never_generic` failed after adding tools | The test pins the allowed tool list on purpose | Review the new tools for leaks, then update the list |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

@@ -86,6 +86,16 @@ def get_pods(api: KubeAPI, service: str) -> dict:
     return {"service": service, "namespace": NS, "pods": pods}
 
 
+def _change_kind(d: dict, current: dict | None, previous: dict | None) -> str:
+    if not current or not previous:
+        return "first release"
+    if current["image"] != previous["image"]:
+        return f"NEW IMAGE: a release ({previous['image']} -> {current['image']})"
+    restarted = d["spec"].get("template", {}).get("metadata", {}).get("annotations", {}).get("kubectl.kubernetes.io/restartedAt")
+    how = f"pods restarted (kubectl rollout restart at {restarted})" if restarted else "config change"
+    return f"SAME IMAGE: not a new release, {how}"
+
+
 def get_deploy_history(api: KubeAPI, service: str) -> dict:
     """Releases of one service (newest first) and whether the current rollout is healthy."""
     _check_service(service)
@@ -128,6 +138,8 @@ def get_deploy_history(api: KubeAPI, service: str) -> dict:
         "current_image": current["image"] if current else None,
         "previous_image": previous["image"] if previous else None,     # what `kubectl rollout undo` goes back to
         "previous_revision": previous["revision"] if previous else None,
+        # Step 7.1: the agent read a `kubectl rollout restart` (same image, new ReplicaSet) as a release.
+        "last_change_kind": _change_kind(d, current, previous),
     }
     return {
         "service": service, "kind": "Deployment", "rollout": rollout,

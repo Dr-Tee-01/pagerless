@@ -88,7 +88,7 @@ Tick the box when a step is done and link its journal entry.
 
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
-| ⬜ | **7.1 Traces + service graph tools** | Following a failing request across services | `get_traces`, `get_service_graph` tools | Agent separates cause from downstream symptoms |
+| ✅ | **7.1 Traces + service graph tools** → [journal](journal/027-trace-tools.md) | Following a failing request across services | `get_traces`, `get_service_graph` tools | Agent separates cause from downstream symptoms |
 | ⬜ | **7.2 RAG** | Embeddings, chunking, vector search in MongoDB | Runbooks + past incidents searchable by the agent | Accuracy improves on the eval vs Phase 4 |
 | ⬜ | **7.3 Live reasoning UI** | Server-Sent Events, Redis pub/sub | Dashboard showing the agent's investigation live | You can watch it think during a chaos run |
 

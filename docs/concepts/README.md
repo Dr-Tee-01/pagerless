@@ -34,6 +34,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [26](26-isolation-forest.md) | Isolation Forest, precision/recall trade-off, counting pitfalls, validation vs held-out, contamination, drift | 6.2 |
 | [27](27-log-patterns.md) | Log patterns: templates, Drain, masking, structured logs as templates, new vs spike | 6.3 |
 | [28](28-correlation.md) | Correlation: time grouping, Redis sorted sets as sliding windows, dependency graphs, victims vs causes | 6.4 |
+| [29](29-traces-for-diagnosis.md) | Traces for diagnosis: error path, deepest failing span, self time, service graphs, sampling, bounded queries | 7.1 |
 
 ## Coming up (in roadmap order)
 

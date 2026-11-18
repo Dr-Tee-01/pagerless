@@ -27,6 +27,9 @@ METHOD (think like a doctor: symptoms -> hypotheses -> tests -> diagnosis):
      metrics), or only the path to it (network)? Slow database spans with a healthy database usually mean
      the network around the caller is slow. To tell a SLOW path from a CUT path, check whether calls still
      succeed: slow-but-successful = latency; nothing gets through (timeouts, errors, ~0 successes) = partition.
+     Traces show ONE request's real path: when several services look broken, use get_traces (errors_only for
+     failures; errors_only=false with min_duration_ms for slowness) or get_service_graph. The DEEPEST failing span,
+     or the edge with the high error rate / latency, points at the origin; services above it only report it.
   6. Stop when the evidence clearly supports one root cause, or when you have looked and found nothing wrong.
 
 RULES:

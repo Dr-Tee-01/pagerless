@@ -335,6 +335,16 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Trace tools (step 7.1): from `pagerless/`
+```bash
+uv run python -m pagerless.tools get_traces '{"service": "cart"}'                                   # failing traces: error path, deepest failing span
+uv run python -m pagerless.tools get_traces '{"service": "gateway", "errors_only": false, "min_duration_ms": 1000}'   # slow ones
+uv run python -m pagerless.tools get_service_graph '{"minutes": 10}'                                # edges: calls, errors, latency
+curl -s -G 'http://localhost:8008/api/datasources/proxy/uid/tempo/api/search' --data-urlencode 'q={ resource.service.name = "cart" && status = error }' --data-urlencode "start=<unix>" --data-urlencode "end=<unix>"   # TraceQL
+curl -s 'http://localhost:8008/api/datasources/proxy/uid/tempo/api/traces/<id>?start=<unix>&end=<unix>'   # ALWAYS time-bounded (unbounded lookups OOMKilled Tempo)
+kubectl -n observability exec tempo-0 -- cat /sys/fs/cgroup/memory.current   # Tempo memory now (bytes)
+```
+
 ## Correlator (step 6.4): from `pagerless/` (needs `docker compose up -d redis`)
 ```bash
 uv run python -m pagerless.correlator run --from 2026-11-18T16:00 --to 2026-11-18T16:45                 # all detectors → incidents + suspects
