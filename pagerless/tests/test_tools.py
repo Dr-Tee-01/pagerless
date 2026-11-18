@@ -201,3 +201,8 @@ def test_live_the_agent_identity_is_really_read_only(box):
         with pytest.raises(KubeError) as info:
             box.api.get(path)
         assert info.value.status == 403, path
+
+
+def test_ages_are_also_given_in_words():
+    assert k8s.human(65450) == "18h 10m ago" and k8s.human(108) == "1m ago" and k8s.human(42) == "42s ago"
+    assert k8s.human(200000) == "2d 7h ago" and k8s.human(None) is None

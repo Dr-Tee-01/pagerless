@@ -24,6 +24,20 @@ def _age_s(ts: str | None, now: datetime) -> int | None:
     return int((now - datetime.fromisoformat(ts.replace("Z", "+00:00"))).total_seconds())
 
 
+def human(seconds: int | None) -> str | None:
+    """'18h 10m ago': raw seconds (65450) were misread by a small model as 'newly deployed' (journal 019)."""
+    if seconds is None:
+        return None
+    m, _ = divmod(max(seconds, 0), 60)
+    h, m = divmod(m, 60)
+    d, h = divmod(h, 24)
+    if d:
+        return f"{d}d {h}h ago"
+    if h:
+        return f"{h}h {m}m ago"
+    return f"{m}m ago" if m else f"{seconds}s ago"
+
+
 def _check_service(service: str) -> None:
     if service not in SERVICES:
         raise ValueError(f"unknown service {service!r}; one of {', '.join(SERVICES)}")
@@ -59,6 +73,7 @@ def get_pods(api: KubeAPI, service: str) -> dict:
             "restarts": cs.get("restartCount", 0),
             **_container_state(cs),
             "age_s": _age_s(p["metadata"].get("creationTimestamp"), now),
+            "age": human(_age_s(p["metadata"].get("creationTimestamp"), now)),
             "node": p["spec"].get("nodeName"),
             "memory_limit": spec_c.get("resources", {}).get("limits", {}).get("memory"),
         }
@@ -97,6 +112,7 @@ def get_deploy_history(api: KubeAPI, service: str) -> dict:
             # ReplicaSet, so this can be hours old for a release rolled out a minute ago (journal 018);
             # use rollout.last_change_s_ago for "when did the current release go out".
             "first_created_s_ago": _age_s(rs["metadata"].get("creationTimestamp"), now),
+            "first_created": human(_age_s(rs["metadata"].get("creationTimestamp"), now)),
             "replicas": rs["spec"].get("replicas", 0),
             "ready": rs.get("status", {}).get("readyReplicas", 0),
             "current": ann.get(REVISION) == current_rev,
@@ -108,6 +124,7 @@ def get_deploy_history(api: KubeAPI, service: str) -> dict:
     rollout = {
         # lastUpdateTime of Progressing changes whenever the rollout makes progress: the best "release time".
         "last_change_s_ago": _age_s(progressing.get("lastUpdateTime"), now),
+        "last_change": human(_age_s(progressing.get("lastUpdateTime"), now)),
         "current_image": current["image"] if current else None,
         "previous_image": previous["image"] if previous else None,     # what `kubectl rollout undo` goes back to
         "previous_revision": previous["revision"] if previous else None,
