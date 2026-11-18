@@ -16,6 +16,7 @@ import json
 from typing import Any, Callable
 
 from pagerless.llm import ToolCall, ToolSpec
+from pagerless.kb import store as kb
 from pagerless.tools import k8s, observe, traces
 from pagerless.tools.kube import KubeAPI, KubeError
 
@@ -79,6 +80,13 @@ SPECS = [
              "which dependency is failing.",
              {"type": "object", "properties": {
                  "minutes": {"type": "integer", "minimum": 1, "maximum": 60, "description": "Default 10."}}}),
+    ToolSpec("search_knowledge",
+             "Search the team's runbooks (and notes from past investigations) for background knowledge: what a "
+             "symptom or error usually means and what to check. Returns the 3 most relevant sections. This is "
+             "general knowledge, NOT evidence about the current incident: confirm anything with the other tools.",
+             {"type": "object", "properties": {
+                 "query": {"type": "string", "description": "Describe the symptom or error, e.g. 'cart 503 Timeout connecting to redis'."}},
+              "required": ["query"]}),
 ]
 
 
@@ -96,6 +104,7 @@ class Toolbox:
             "get_traces": lambda service, errors_only=True, minutes=10, min_duration_ms=0:
                 traces.get_traces(service, bool(errors_only), int(minutes), int(min_duration_ms), transport=self.transport),
             "get_service_graph": lambda minutes=10: traces.get_service_graph(int(minutes), transport=self.transport),
+            "search_knowledge": lambda query: {"query": query, "results": kb.search(str(query)[:300])},
         }
 
     @classmethod
@@ -110,7 +119,7 @@ class Toolbox:
             result = fn(**call.arguments)
         except TypeError as exc:                               # wrong/missing arguments from the model
             return {"error": f"bad arguments for {call.name}: {exc}"}
-        except (ValueError, KubeError, observe.ObserveError, traces.TraceError) as exc:
+        except (ValueError, KubeError, observe.ObserveError, traces.TraceError, RuntimeError) as exc:
             return {"error": str(exc)}
         return shrink(result)
 

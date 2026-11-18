@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "drain3==0.9.11",
     "httpx2>=2.16.2",
+    "numpy>=2.5",
+    "pymongo>=4.20.0",
     "redis>=8.1.0",
     "scikit-learn>=1.9.1",
 ]
