@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Pagerless: an autonomous AI SRE for Kubernetes"
 requires-python = ">=3.12"
 dependencies = [
+    "drain3==0.9.11",
     "httpx2>=2.16.2",
     "scikit-learn>=1.9.1",
 ]
