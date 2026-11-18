@@ -5,6 +5,8 @@
   uv run python -m runner run delay-catalog             # one specific scenario
   uv run python -m runner run --random --count 3        # random scenarios, back to back
   uv run python -m runner history --n 10                # the answer key (latest runs)
+  uv run python -m runner eval --runs 10                 # step 4.4: inject → page the agent → grade (hours!)
+  uv run python -m runner eval-report                   # accuracy from sre_bench.agent_results
   uv run python -m runner cleanup                       # remove any chaos the runner left behind,
                                                         # roll back a Deployment left on a bad release
 """
@@ -60,6 +62,26 @@ def cmd_history(args) -> None:
                   f"  targets {d.get('targets', [])}")
 
 
+def cmd_eval(args) -> None:
+    from runner.evaluate import run_eval
+
+    run_eval(args.runs, seed=args.seed, spacing=args.spacing, observe=args.observe, page_after=args.page_after)
+
+
+def cmd_eval_report(args) -> None:
+    from runner.evaluate import print_summary
+
+    with store.agent_results_collection() as ar:
+        q = {"agent.prompt_version": args.prompt} if args.prompt else {}
+        results = list(ar.find(q, {"investigation": 0}, sort=[("graded_at", -1)], limit=args.n))
+    for r in reversed(results):
+        g, a, t = r["grade"], r["answer"], r["truth"]
+        print(f"  {r['run_id'][:8]} {r['graded_at']:%H:%M} {'✅' if g['both'] else '❌'} {r['scenario']:<28} "
+              f"truth {t['fault_type']}/{t['root_cause_service']:<8} answer {a['fault_type']}/{a['root_cause_service']}"
+              f"  prompt {r['agent']['prompt_version']}")
+    print_summary(results)
+
+
 def cmd_cleanup(_args) -> None:
     leftovers = k8s.runner_chaos_objects()
     for o in leftovers:
@@ -91,6 +113,17 @@ def main() -> None:
     h = sub.add_parser("history")
     h.add_argument("--n", type=int, default=10)
     h.set_defaults(fn=cmd_history)
+    e = sub.add_parser("eval")
+    e.add_argument("--runs", type=int, default=10)
+    e.add_argument("--seed", type=int, default=1)
+    e.add_argument("--spacing", type=int, default=780, help="seconds between a run's recovery and the next run")
+    e.add_argument("--observe", type=int, default=300, help="seconds each fault lasts")
+    e.add_argument("--page-after", type=int, default=45, help="seconds after injection before the alert fires")
+    e.set_defaults(fn=cmd_eval)
+    er = sub.add_parser("eval-report")
+    er.add_argument("--n", type=int, default=50)
+    er.add_argument("--prompt", help="only results for this prompt version")
+    er.set_defaults(fn=cmd_eval_report)
     sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
     args = p.parse_args()
     args.fn(args)

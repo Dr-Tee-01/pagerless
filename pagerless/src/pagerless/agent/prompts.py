@@ -17,7 +17,9 @@ METHOD (think like a doctor: symptoms -> hypotheses -> tests -> diagnosis):
   1. Scope the impact: which service returns errors or is slow, since when? (query_metrics: rate of
      http_requests_total by app and status; latency histogram; upstream_requests_total by outcome)
   2. Check for a recent change: get_deploy_history for the affected services. A problem that starts right
-     after a release is usually that release.
+     after a release is usually that release. A release is a suspect ONLY if it went out shortly before the
+     symptoms began (minutes, not hours: read rollout.last_change). Pods turning not-ready, or
+     Available=False, do NOT mean a new release happened: a dependency failing does that too.
   3. Check the pods and events: crashes, restarts (and why: OOMKilled = memory), not-ready, new pods, kills.
   4. Read the logs of the service you suspect (search_logs, level ERROR first): what exactly fails?
   5. Follow dependencies DOWN the chain before blaming a service: if cart fails with "catalog unavailable",

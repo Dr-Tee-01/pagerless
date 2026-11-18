@@ -12,6 +12,8 @@ uv run python -m runner run --random --count 3     # random runs back to back
 uv run python -m runner run delay-catalog --observe 240   # keep the fault 240 s (also sets the chaos duration)
 uv run python -m runner history --n 10             # the answer key
 uv run python -m runner cleanup                    # delete leftover chaos objects; roll back a bad release left running
+uv run python -m runner eval --runs 10 --seed 2    # the eval (step 4.4): inject → page the agent → grade → sre_bench.agent_results
+uv run python -m runner eval-report --prompt <hash> # accuracy from stored results (one prompt version)
 uv run pytest -q                                   # tests (cluster dry-run tests skip without the cluster)
 ```
 

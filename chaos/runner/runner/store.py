@@ -19,16 +19,31 @@ LOCAL_PORT = 27018
 
 
 @contextmanager
-def ground_truth_collection():
+def collection(name: str):
+    """A collection in sre_bench, through a temporary port-forward (credentials never printed)."""
     user = k8s.secret_value("shop", "mongo-credentials", "username")
     password = k8s.secret_value("shop", "mongo-credentials", "password")
     with k8s.port_forward("pod/mongo-0", LOCAL_PORT, 27017, "shop"):
         uri = f"mongodb://{quote_plus(user)}:{quote_plus(password)}@127.0.0.1:{LOCAL_PORT}/?authSource=admin&directConnection=true"
         client = MongoClient(uri, serverSelectionTimeoutMS=5000)
         try:
-            collection = client["sre_bench"]["ground_truth"]
-            collection.create_index([("run_id", ASCENDING)], unique=True)
-            collection.create_index([("timeline.injected_at", DESCENDING)])
-            yield collection
+            c = client["sre_bench"][name]
+            c.create_index([("run_id", ASCENDING)], unique=True)
+            yield c
         finally:
             client.close()
+
+
+@contextmanager
+def ground_truth_collection():
+    with collection("ground_truth") as c:
+        c.create_index([("timeline.injected_at", DESCENDING)])
+        yield c
+
+
+@contextmanager
+def agent_results_collection():
+    """Step 4.4: one graded agent investigation per run (joined to ground_truth by run_id)."""
+    with collection("agent_results") as c:
+        c.create_index([("graded_at", DESCENDING)])
+        yield c

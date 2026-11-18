@@ -335,6 +335,24 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Eval (step 4.4): from `chaos/runner`
+```bash
+uv run python -m runner eval --runs 1 --seed 1          # one round (~6 min): check the harness
+uv run python -m runner eval --runs 10 --seed 2         # 10 runs (~3.2 h): fault 300 s, page at +45 s, 780 s spacing
+uv run python -m runner eval-report                     # accuracy from sre_bench.agent_results
+uv run python -m runner eval-report --prompt f1438af0d1e5   # one prompt version only
+shasum -a 256 pagerless/src/pagerless/agent/prompts.py | cut -c1-12   # the prompt version (from the repo root)
+```
+Don't edit `pagerless/src` while an eval runs: each run starts the agent fresh from disk.
+
+Run (or re-run) an eval on an exact commit, away from uncommitted edits:
+```bash
+git worktree add --detach <scratchpad>/wt-eval cbaebde        # a second, clean checkout of one commit (from the repo root)
+ln -s "$PWD/.env" <scratchpad>/wt-eval/.env                   # the agent's settings, without copying the key
+cd <scratchpad>/wt-eval/chaos/runner && PYTHONPATH=$PWD uv run python -u <script.py>   # a script outside the project needs the project on PYTHONPATH
+git worktree remove --force <scratchpad>/wt-eval              # afterwards (from the repo root; --force: it holds an untracked .venv and the .env link)
+```
+
 ## Investigation loop (step 4.3)
 ```bash
 cd chaos/runner && uv run python -m runner run partition-catalog-mongo --jitter 0 --observe 240   # a fault that lasts
