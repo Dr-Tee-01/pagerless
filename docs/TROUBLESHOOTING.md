@@ -130,6 +130,10 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 5.3 | Alloy `loki.write`: `server returned HTTP status 400 Bad Request` once after a restart | Re-shipped old lines are refused by Loki (too old / out of order) | Harmless; happens on every Alloy restart |
 | 2026-11-18 | 5.3 | Alloy `memory.peak` = its 384 Mi limit (no restart) | Mostly file cache (anon 81 Mi, file 72 Mi) plus the start-up burst | Limit 512 Mi |
 | 2026-11-18 | 5.3 | One-hour log replay showed lines from "05:57 → 20:46" and 19% duplicates | Alloy (no persistent positions) re-read every pod's full log on restart: yesterday's lines and copies of the last minutes, all with new Kafka timestamps | Filter by the lines' own time (`--since-minutes`); dedupe by (pod, time, line); open: persist Alloy's positions |
+| 2026-11-18 | 6.1 | Whole cluster unhealthy: probes time out everywhere, `kube-controller-manager` restarted (`leaderelection lost`), gateway p95 10 s, load average 107 | The Mac hit 2 % battery (CPU throttled, `BatteryHealth Warning`), went into Low Power Sleep at 20:51 IST and woke on the charger: every component caught up at once (`pmset -g log`) | Paused loadgen, stopped compose mongo/redis; recovered by itself in ~3 min. Keep the Mac plugged in while the cluster runs |
+| 2026-11-18 | 6.1 | `ps` shows `ps` itself at 70-200 % CPU | `ps` %CPU is the average over a process's lifetime, and the node was starved | Use `top -b -n 2` (second sample) for live CPU |
+| 2026-11-18 | 6.1 | Baseline misaligned after a loadgen restart | The simulated day started when Locust started | loadgen 0.3: the simulated day follows the wall clock |
+| 2026-11-18 | 6.1 | `gateway_5xx_ratio`: 0 points judged | With no 5xx at all the numerator has no series, so the ratio is empty | `(sum(...5xx...) or vector(0)) / sum(...)` |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

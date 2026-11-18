@@ -1,0 +1,100 @@
+"""Backtest the seasonal baseline against Prometheus history, next to a static threshold.
+
+    uv run python -m pagerless.detectors backtest --from 2026-11-18T15:35 --to 2026-11-18T16:50
+    uv run python -m pagerless.detectors backtest --minutes 90 --signal gateway_p95 --static gateway_p95=0.1
+    uv run python -m pagerless.detectors watch                 # live: score the newest point every 30 s
+
+The baseline learns each point's "normal" from the days BEFORE it (6 simulated days of 10 min), so the
+first 3 days of the range are only history. Times are UTC.
+"""
+
+import argparse
+import time
+from datetime import datetime, timezone
+
+from pagerless.detectors.baseline import SeasonalBaseline, alert_windows, backtest, static_alerts
+from pagerless.detectors.prom import range_query
+from pagerless.detectors.signals import BY_NAME, SIGNALS
+
+DEFAULT_STATIC = {"gateway_rps": 5.0, "gateway_5xx_ratio": 0.05, "gateway_p95": 0.1, "catalog_p95": 0.1,
+                  "cart_p95": 0.1, "orders_p95": 0.3}
+
+
+def utc(t: float) -> str:
+    return datetime.fromtimestamp(t, tz=timezone.utc).strftime("%H:%M:%S")
+
+
+def parse_time(s: str) -> float:
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc).timestamp()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="python -m pagerless.detectors")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("backtest")
+    b.add_argument("--minutes", type=float, default=90)
+    b.add_argument("--from", dest="start")
+    b.add_argument("--to", dest="end")
+    b.add_argument("--signal", action="append", help="default: all")
+    b.add_argument("--static", action="append", default=[], help="name=value, the static threshold to compare")
+    b.add_argument("--threshold", type=float, default=4.0)
+    w = sub.add_parser("watch")
+    w.add_argument("--every", type=float, default=30)
+    w.add_argument("--threshold", type=float, default=4.0)
+    w.add_argument("--signal", action="append", help="default: all")
+    a = ap.parse_args()
+    if a.cmd == "watch":
+        watch(a)
+        return
+
+    end = parse_time(a.end) if a.end else time.time()
+    start = parse_time(a.start) if a.start else end - a.minutes * 60
+    static = {**DEFAULT_STATIC, **{k: float(v) for k, v in (x.split("=") for x in a.static)}}
+    det = SeasonalBaseline(threshold=a.threshold)
+    history_start = start - det.history_cycles * det.period_s        # the baseline needs earlier days
+    print(f"backtest {utc(start)} → {utc(end)} UTC (history from {utc(history_start)}), "
+          f"threshold z {a.threshold}, {det.k} of {det.n} points")
+    for sig in [BY_NAME[n] for n in a.signal] if a.signal else SIGNALS:
+        points = range_query(sig.promql, history_start, end)
+        scores = [s for s in backtest(points, sig, SeasonalBaseline(threshold=a.threshold)) if s.t >= start]
+        wins = alert_windows(scores)
+        fixed = [t for t in static_alerts([p for p in points if p[0] >= start], static[sig.name],
+                                          "down" if sig.direction == "down" else "up")]
+        judged = len(scores)
+        print(f"\n{sig.name} ({sig.unit}, {sig.direction}): {judged} points judged, "
+              f"seasonal alerts {sum(s.alert for s in scores)}, static {'<' if sig.direction == 'down' else '>'}"
+              f"{static[sig.name]:g} alerts {len(fixed)}")
+        for w0, w1, z in wins:
+            print(f"   🚨 {utc(w0)}–{utc(w1)}  worst |z| {z:.1f}")
+
+
+def watch(a) -> None:
+    """Every `every` s: fetch each signal's last 6 days + today, score the newest point, print state
+    changes (alert starts / ends). One detector per signal keeps its k-of-n memory between rounds."""
+    signals = [BY_NAME[n] for n in a.signal] if a.signal else SIGNALS
+    dets = {s.name: SeasonalBaseline(threshold=a.threshold) for s in signals}
+    alerting: dict[str, float] = {}
+    print(f"watching {', '.join(s.name for s in signals)} every {a.every:g} s (z > {a.threshold}, 2 of 3)", flush=True)
+    last_t: dict[str, float] = {}
+    while True:
+        now = time.time()
+        for sig in signals:
+            det = dets[sig.name]
+            points = range_query(sig.promql, now - (det.history_cycles + 1) * det.period_s, now)
+            if not points or points[-1][0] == last_t.get(sig.name):
+                continue
+            t, v = points[-1]
+            last_t[sig.name] = t
+            score = det.score(points[:-1], t, v, sig)
+            if score is None:
+                continue
+            if score.alert and sig.name not in alerting:
+                alerting[sig.name] = t
+                print(f"{utc(t)} 🚨 {sig.name} = {v:.3f} {sig.unit} (normal now ≈ {score.centre:.3f}, z {score.z:.1f})", flush=True)
+            elif not score.alert and sig.name in alerting:
+                print(f"{utc(t)} ✅ {sig.name} back to normal after {t - alerting.pop(sig.name):.0f} s", flush=True)
+        time.sleep(max(1.0, a.every - (time.time() - now)))
+
+
+if __name__ == "__main__":
+    main()
