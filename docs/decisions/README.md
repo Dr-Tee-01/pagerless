@@ -24,6 +24,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0018](0018-gemini-first-provider.md) | Gemini (free tier) as the first LLM provider, over REST, with a model fallback chain | Accepted |
 | [0019](0019-agent-tools-and-access.md) | Agent tools: read-only ServiceAccount, five fixed tools, guards for what RBAC can't see | Accepted |
 | [0020](0020-investigation-loop.md) | Investigation loop: method-driven prompt, hard limits, final structured report | Accepted |
+| [0021](0021-first-eval.md) | First eval: grader-side harness, symptom alerts, seeded plan, spaced runs | Accepted |
 
 ## Template
 

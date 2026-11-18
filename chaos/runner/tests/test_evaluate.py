@@ -15,3 +15,20 @@ def test_grade_compares_both_vocabulary_fields():
     g = grade(truth, {"fault_type": "network_latency", "root_cause_service": "catalog"})
     assert (g["fault_type"], g["root_cause_service"], g["both"]) == (False, True, False)
     assert grade(truth, None) == {"fault_type": False, "root_cause_service": False, "both": False}
+
+
+def test_code_version_names_the_commit():
+    from runner.evaluate import code_version
+    v = code_version()
+    assert len(v["commit"]) == 12 and isinstance(v["dirty"], bool)
+
+
+def test_summary_reports_runs_that_never_ran():
+    from runner.evaluate import print_summary
+    ok = {"scenario": "delay-catalog", "grade": {"fault_type": True, "root_cause_service": True, "both": True},
+          "agent": {"input_tokens": 100, "error": None}, "timing": {"answered_after_injection_s": 80.0}}
+    lines = []
+    print_summary([ok, {"scenario": "bad-deploy-catalog-crash", "error": "catalog is not on pagerless/catalog:0.10"}],
+                  log=lines.append)
+    text = "\n".join(lines)
+    assert "over 1 runs" in text and "not run (not counted): bad-deploy-catalog-crash" in text

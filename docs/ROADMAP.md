@@ -15,7 +15,7 @@ Tick the box when a step is done and link its journal entry.
 |---|---|---|---|
 | M1 ✅ | **App runs on Kubernetes** | ShopVerse (3 services + MongoDB + Redis) running on a local cluster, with load traffic | 1 |
 | M2 ✅ | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
-| M3 | **🎯 MVP: AI explains what broke** | Inject a failure → the agent writes a correct root-cause report | 4 |
+| M3 ✅ | **🎯 MVP: AI explains what broke** (reached 2026-11-18, 7/10) | Inject a failure → the agent writes a correct root-cause report | 4 |
 | M4 | **Detects on its own** | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
 | M5 | **Fixes itself, safely** | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
 | M6 | **Proven with numbers** | SRE-Bench: MTTD, MTTR, root-cause accuracy across 200 injected failures | 9 |
@@ -65,7 +65,7 @@ Tick the box when a step is done and link its journal entry.
 | ✅ | **4.1 LLM fundamentals** → [journal](journal/016-llm-fundamentals.md) | Tokens, tool calling, structured output, provider abstraction | LLM client that can switch providers (Gemini API + mock; Ollama later, ADR-0018) | Same prompt works with both providers |
 | ✅ | **4.2 Agent tools** → [journal](journal/017-agent-tools.md) | Kubernetes RBAC (read-only ServiceAccount), PromQL & LogQL from code | Tools: `query_metrics`, `search_logs`, `get_pods`, `get_deploy_history` | Each tool returns correct data in isolation |
 | ✅ | **4.3 Investigation loop** → [journal](journal/018-investigation-loop.md) | Agent loops, hypotheses, evidence, confidence | Agent that writes a root-cause report | Correct root cause for 3 scenario types |
-| ⬜ | **4.4 First eval** | Why evals matter; accuracy vs ground truth | Script: inject → wait → compare agent's answer to ground truth | Accuracy number printed for 10 runs |
+| ✅ | **4.4 First eval** → [journal](journal/019-first-eval.md) | Why evals matter; accuracy vs ground truth | Script: inject → wait → compare agent's answer to ground truth | Accuracy number printed for 10 runs: **7/10** |
 
 ## Phase 5 — Kafka *(weeks 7–8)*
 

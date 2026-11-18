@@ -26,6 +26,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [18](18-llm-fundamentals.md) | LLM fundamentals: tokens, statelessness, tool calling, structured output, quotas & retries, provider abstraction | 4.1 |
 | [19](19-rbac-and-agent-tools.md) | RBAC & agent tools: ServiceAccounts, allow-only roles, `auth can-i`, leak paths RBAC doesn't cover, tool design for models | 4.2 |
 | [20](20-agent-loops.md) | Agent loops: method-driven prompts, hard limits, final structured report, validation, evidence contamination | 4.3 |
+| [21](21-evals.md) | Evals: grader/agent separation, symptom alerts, seeded plans, spacing, versioned prompts, reading accuracy, overfitting | 4.4 |
 
 ## Coming up (in roadmap order)
 
@@ -35,7 +36,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | 1 | MongoDB data modelling & indexes · Redis data structures & TTL · Rate limiting (token bucket) · ConfigMaps/Secrets · Probes · StatefulSets |
 | 2 | RED & USE metrics · Prometheus & PromQL · Structured logging & Loki · Distributed tracing & OpenTelemetry · Helm |
 | 3 | ✅ Chaos engineering · CRDs & operators · Rollouts & rollbacks |
-| 4 | LLM tool calling · Structured output · Agent loops · Kubernetes RBAC · Evals |
+| 4 | ✅ LLM tool calling · Structured output · Agent loops · Kubernetes RBAC · Evals |
 | 5 | Kafka: topics, partitions, offsets, consumer groups · Event-driven design · Idempotency · Delivery guarantees |
 | 6 | Time-series anomaly detection · Isolation Forest · Precision/recall · Log template mining · Alert correlation |
 | 7 | Embeddings & vector search · RAG · Server-Sent Events · Redis pub/sub |

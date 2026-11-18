@@ -73,6 +73,15 @@ def prompt_version() -> str:
     return hashlib.sha256(PROMPTS.read_bytes()).hexdigest()[:12]
 
 
+def code_version() -> dict:
+    """Which code produced a result: the git commit, and whether runner/agent code had uncommitted edits
+    (the first 10-run eval lost 3 runs to a runner edit made in the working tree: journal 019)."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True).stdout.strip()
+    dirty = git("status", "--porcelain", "--", "chaos/runner/runner", "pagerless/src")
+    return {"commit": git("rev-parse", "--short=12", "HEAD"), "dirty": bool(dirty)}
+
+
 def run_agent(alert: str, timeout_s: int, log=print) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "investigation.json"
@@ -111,7 +120,9 @@ def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log
     injected.wait(timeout=900)
     if "run_id" not in info:
         th.join(timeout=600)
-        return {"scenario": name, "error": info.get("runner_error", "never injected")}
+        error = info.get("runner_error", "never injected")
+        log(f"   ❌ not run: {error}")
+        return {"scenario": name, "error": error}
 
     time.sleep(page_after)
     paged_at = time.time()
@@ -130,6 +141,7 @@ def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log
         "truth": {"fault_type": truth["fault_type"], "root_cause_service": truth["root_cause_service"]},
         "answer": {k: (report or {}).get(k) for k in ("fault_type", "root_cause_service", "root_cause_component", "confidence")},
         "grade": g,
+        "code": code_version(),
         "agent": {"models": inv.get("models"), "prompt_version": prompt_version(), "model_calls": inv.get("model_calls"),
                   "tool_calls": len(inv.get("steps", [])), "input_tokens": inv.get("input_tokens"),
                   "output_tokens": inv.get("output_tokens"), "stop_reason": inv.get("stop_reason"),
@@ -150,7 +162,10 @@ def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log
 def run_eval(runs: int, *, seed: int = 1, spacing: int = 780, observe: int = 300, page_after: int = 45,
              agent_timeout: int = 420, log=print) -> list[dict]:
     schedule = plan(runs, seed)
-    log(f"eval: {runs} runs, seed {seed}, prompt {prompt_version()}, plan {schedule}")
+    code = code_version()
+    log(f"eval: {runs} runs, seed {seed}, prompt {prompt_version()}, code {code}, plan {schedule}")
+    if code["dirty"]:
+        log("   ⚠️ runner/agent code has uncommitted edits: run evals from a clean checkout (journal 019)")
     results = []
     for i, name in enumerate(schedule, 1):
         if i > 1:
@@ -180,6 +195,9 @@ def print_summary(results: list[dict], log=print) -> None:
     secs = [r["timing"]["answered_after_injection_s"] for r in graded]
     log(f"   input tokens per investigation: median {sorted(toks)[n // 2]}, max {max(toks)}; "
         f"answer after injection: median {sorted(secs)[n // 2]:.0f}s")
-    errors = [r for r in results if "grade" not in r or r["agent"].get("error")]
-    if errors:
-        log(f"   ⚠️ {len(errors)} run(s) with errors (counted as wrong if graded)")
+    skipped = [r for r in results if "grade" not in r]
+    failed = [r for r in graded if r["agent"].get("error")]
+    for r in skipped:
+        log(f"   ⚠️ not run (not counted): {r['scenario']}: {r['error'][:160]}")
+    if failed:
+        log(f"   ⚠️ {len(failed)} graded run(s) where the agent errored (counted as wrong)")
