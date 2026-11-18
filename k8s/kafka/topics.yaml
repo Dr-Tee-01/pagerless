@@ -1,0 +1,42 @@
+# ShopVerse's event topics (step 5.2). Key = order id, so one order's events stay in order.
+# order.placed, written by orders; read by payment
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: orders
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+# payment.succeeded / payment.failed, written by payment; read by notifier and orders
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: payments
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+# events a consumer could never process (with the error), for a human to look at
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: dead-letters
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 604800000

@@ -11,7 +11,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [catalog, cart, gateway]
+        values: [catalog, cart, gateway, orders, payment, notifier]
   podTargetLabels: [app]      # copy the pod's `app` label onto every series: app="catalog" etc.
   podMetricsEndpoints:
     - port: metrics

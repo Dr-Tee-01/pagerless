@@ -72,7 +72,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **5.1 Kafka fundamentals** → [journal](journal/020-kafka-fundamentals.md) | Topics, partitions, offsets, consumer groups, KRaft, Strimzi operator | Kafka on kind via Strimzi; produce/consume from CLI | Two consumers in one group split partitions |
-| ⬜ | **5.2 App events** | Event-driven design, idempotency, at-least-once delivery | `orders`, `payment` (mock), `notifier` services | Order → event → notification, no duplicates on retry |
+| ✅ | **5.2 App events** → [journal](journal/021-app-events.md) | Event-driven design, idempotency, at-least-once delivery | `orders`, `payment` (mock), `notifier` services | Order → event → notification, no duplicates on retry |
 | ⬜ | **5.3 Telemetry pipeline** | OTel Collector exporters, fan-out, replay | Logs/metrics/k8s events/deploys → Kafka topics | Replay last hour of telemetry from Kafka |
 
 ## Phase 6 — ML detection *(weeks 8–9)* → **M4**

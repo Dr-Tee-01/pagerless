@@ -47,6 +47,36 @@ services:
       timeout: 3s
       retries: 12
 
+  # Kafka for local runs and tests (step 5.2): same version as the cluster (Strimzi 1.3.1 → 4.3.1).
+  # One KRaft node (controller + broker). Two listeners: kafka:9092 for containers, localhost:9094 for the Mac.
+  # No volume: local Kafka data is throwaway (the cluster's Kafka keeps its data on a PVC).
+  kafka:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topics are made on purpose (kafka-init), like on the cluster
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
+    ports:
+      - "127.0.0.1:9094:9094"     # dev only (tests on the Mac)
+    mem_limit: 768m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 24
+
   # A one-off JOB, not a server: fills the catalog if it's empty, then exits.
   seed:
     build: ./services/catalog
@@ -98,12 +128,90 @@ services:
       retries: 12
       start_period: 5s
 
+  # A one-off JOB: makes the topics (Kafka's auto-create is off, as on the cluster), then exits.
+  kafka-init:
+    image: apache/kafka:4.3.1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for t in orders payments dead-letters; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1
+        done
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+
+  orders:
+    build: ./services/orders
+    image: pagerless/orders:0.1
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      KAFKA_BOOTSTRAP: kafka:9092
+      CART_URL: http://cart:8000
+    depends_on:
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      cart:
+        condition: service_healthy
+    mem_limit: 192m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  payment:
+    build: ./services/payment
+    image: pagerless/payment:0.2
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  notifier:
+    build: ./services/notifier
+    image: pagerless/notifier:0.1
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
   gateway:
     build: ./services/gateway
-    image: pagerless/gateway:0.7
+    image: pagerless/gateway:0.8
     environment:
       CATALOG_URL: http://catalog:8000
       CART_URL: http://cart:8000
+      ORDERS_URL: http://orders:8000
       REDIS_URL: redis://redis:6379/1
       # ${NAME:-default}: taken from your shell/.env if set, otherwise the default.
       # e.g.  RATE_LIMIT_CAPACITY=5 docker compose up -d   -> only the gateway is recreated
@@ -115,6 +223,8 @@ services:
       catalog:
         condition: service_healthy
       cart:
+        condition: service_healthy
+      orders:
         condition: service_healthy
     mem_limit: 256m
     restart: unless-stopped

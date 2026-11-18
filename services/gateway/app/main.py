@@ -9,6 +9,8 @@ Public API (everything a customer may do; nothing else is reachable):
   PUT    /api/cart/items/{product_id}     -> cart PUT    /carts/{user}/items/{product_id}
   DELETE /api/cart/items/{product_id}     -> cart DELETE /carts/{user}/items/{product_id}
   DELETE /api/cart                        -> cart DELETE /carts/{user}
+  POST   /api/checkout                    -> orders POST /orders {"cart_id": user}  (Idempotency-Key required)
+  GET    /api/orders/{order_id}           -> orders GET  /orders/{order_id}   (only the user's own orders)
 Creating/changing/deleting PRODUCTS is deliberately not exposed (admin-only, later).
 
 "Who is the user?" comes from the X-User-Id header. The gateway turns it into the cart id,
@@ -20,6 +22,7 @@ so one request can be followed across all services' logs. Every /api request is 
 Ops endpoints: /health (liveness), /ready (readiness), /status (dependency overview for humans).
 """
 
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -167,6 +170,31 @@ async def remove_from_cart(product_id: str, request: Request, user: str = Depend
 @api.delete("/cart")
 async def clear_cart(request: Request, user: str = Depends(current_user), up: Upstreams = Depends(get_upstreams)) -> Response:
     return await proxy(request, up, "cart", "DELETE", f"/carts/{user}")
+
+
+@api.post("/checkout")
+async def checkout(request: Request, user: str = Depends(current_user), up: Upstreams = Depends(get_upstreams),
+                   idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")) -> Response:
+    """Turn the user's cart into an order (step 5.2). The client sends an Idempotency-Key and reuses it
+    when it retries, so a retried checkout returns the same order instead of a second one."""
+    if idempotency_key is None:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header required")
+    upstream = await up.forward("orders", "POST", "/orders", content=json.dumps({"cart_id": user}).encode(),
+                                headers={"X-Request-ID": request.state.request_id, "Content-Type": "application/json",
+                                         "Idempotency-Key": idempotency_key})
+    response = Response(content=upstream.content, status_code=upstream.status_code,
+                        media_type=upstream.headers.get("content-type"))
+    if "Idempotent-Replayed" in upstream.headers:
+        response.headers["Idempotent-Replayed"] = upstream.headers["Idempotent-Replayed"]
+    return response
+
+
+@api.get("/orders/{order_id}")
+async def get_order(order_id: str, request: Request, user: str = Depends(current_user), up: Upstreams = Depends(get_upstreams)) -> Response:
+    response = await proxy(request, up, "orders", "GET", f"/orders/{order_id}")
+    if response.status_code == 200 and json.loads(response.body).get("cart_id") != user:
+        raise HTTPException(status_code=404, detail="order not found")   # someone else's order: don't even confirm it exists
+    return response
 
 
 app.include_router(api)

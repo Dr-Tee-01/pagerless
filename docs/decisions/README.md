@@ -26,6 +26,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0020](0020-investigation-loop.md) | Investigation loop: method-driven prompt, hard limits, final structured report | Accepted |
 | [0021](0021-first-eval.md) | First eval: grader-side harness, symptom alerts, seeded plan, spaced runs | Accepted |
 | [0022](0022-kafka-strimzi.md) | Kafka on kind: Strimzi operator, one KRaft node, CLI tools in their own pod | Accepted |
+| [0023](0023-app-events.md) | App events: aiokafka, outbox on the order, natural ids for idempotency, dead letters | Accepted |
 
 ## Template
 

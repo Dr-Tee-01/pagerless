@@ -33,7 +33,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: gateway
-          image: pagerless/gateway:0.7
+          image: pagerless/gateway:0.8
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000

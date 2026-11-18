@@ -13,7 +13,7 @@ What creates spans:
 Export: only if OTEL_EXPORTER_OTLP_ENDPOINT is set (Kubernetes). Without it (tests, local runs)
 spans are still created (tests inspect them) but sent nowhere.
 
-The same file is copied into catalog, cart and gateway (keep them identical).
+The same file is copied into every Python service (keep them identical).
 """
 
 import os

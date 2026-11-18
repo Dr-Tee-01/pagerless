@@ -24,6 +24,7 @@ UPSTREAM_DURATION = Histogram(
 SERVICES = {
     "catalog": ("CATALOG_URL", "http://localhost:8001"),
     "cart": ("CART_URL", "http://localhost:8002"),
+    "orders": ("ORDERS_URL", "http://localhost:8010"),
 }
 
 

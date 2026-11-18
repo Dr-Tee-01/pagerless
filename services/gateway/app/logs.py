@@ -22,7 +22,7 @@ and answered with a plain 500. (Before, uvicorn logged them after our middleware
 no request context.)
 Probes (/health, /ready) and /metrics are not logged (noise). uvicorn's own access log is disabled.
 
-The same file is copied into catalog, cart and gateway (keep them identical).
+The same file is copied into every Python service (keep them identical).
 """
 
 import contextvars

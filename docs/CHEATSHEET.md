@@ -335,6 +335,18 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## App events (step 5.2)
+```bash
+curl -s -X POST localhost:8007/api/checkout -H "X-User-Id: priya" -H "Idempotency-Key: $(uuidgen)"   # checkout (needs a full cart); same key again → same order, 200
+curl -s localhost:8007/api/orders/<order_id> -H "X-User-Id: priya"            # status: placed → paid / payment_failed
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --describe --group payment'   # lag of a consumer group
+kubectl -n shop scale deploy/payment --replicas=0      # then, with no member running:
+kubectl -n kafka exec kafka-client -- sh -c 'bin/kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --group payment --topic orders --reset-offsets --to-earliest --execute'   # REPLAY everything
+kubectl -n shop exec mongo-0 -- sh -c 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "<js>"'   # query Mongo; the password stays inside the pod
+docker compose up -d mongo kafka && (cd services/orders && uv run pytest -q)   # orders tests need local Kafka; `docker compose stop kafka` after (RAM)
+```
+Prometheus: `sum by (result) (payments_total)` (duplicate = recognised, not charged), `sum by (outcome) (notifications_total)`, `sum by (group) (events_consumer_lag)`, `events_consumed_total{outcome="dead_letter"}`.
+
 ## Kafka (step 5.1): tools run in the `kafka-client` pod (never in the broker)
 ```bash
 helm upgrade --install strimzi strimzi/strimzi-kafka-operator --version 1.3.1 -n kafka -f k8s/kafka/strimzi-values.yaml --wait   # the operator (k8s-up.sh does this)

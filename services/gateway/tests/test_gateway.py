@@ -106,3 +106,19 @@ def test_rate_limiter_fails_open_when_redis_is_down(client):
     codes = [client.get("/api/categories", headers=ALICE).status_code for _ in range(3)]
     assert codes == [200, 200, 200]  # no limiting, but the shop stays up
     assert "X-RateLimit-Remaining" not in client.get("/api/categories", headers=ALICE).headers
+
+
+def test_checkout_sends_the_callers_cart_and_the_idempotency_key_to_orders(client, network):
+    body = client.post("/api/checkout", headers={**ALICE, "Idempotency-Key": "k-12345678"}).json()
+    assert (body["method"], body["path"], body["body"]) == ("POST", "/orders", {"cart_id": "alice"})
+    assert network.requests[-1].headers["idempotency-key"] == "k-12345678"
+
+
+def test_checkout_without_an_idempotency_key_is_refused(client, network):
+    assert client.post("/api/checkout", headers=ALICE).status_code == 400
+    assert network.requests == []                                  # never reached orders
+
+
+def test_you_can_only_see_your_own_orders(client):
+    assert client.get("/api/orders/abc", headers=ALICE).json()["cart_id"] == "alice"
+    assert client.get("/api/orders/abc", headers={"X-User-Id": "bob"}).status_code == 404
