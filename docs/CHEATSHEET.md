@@ -630,3 +630,17 @@ kubectl -n shop get pdb                                              # disruptio
 kubectl -n shop get rs -l app=catalog -o json                        # revisions + revision-history annotations
 ```
 
+## Guardrails (step 8.2): from `pagerless/` (local compose Redis db 4)
+```bash
+uv run python -m pagerless.remediate request scale catalog --replicas 3 --mode auto --why "<alert>"
+uv run python -m pagerless.remediate request rollback catalog --mode observe      # what WOULD it do?
+uv run python -m pagerless.remediate pending
+uv run python -m pagerless.remediate approve <id>      /   deny <id>
+uv run python -m pagerless.remediate escalations
+uv run python -m pagerless.remediate pause "incident review"   /   resume          # kill switch
+docker compose exec -T redis redis-cli -n 4 ZRANGE pagerless:guard:actions 0 -1 WITHSCORES   # the budget
+docker compose exec -T redis redis-cli -n 4 DEL pagerless:guard:actions                       # operator reset
+kubectl -n shop get deploy catalog -o jsonpath='{.metadata.annotations.pagerless\.dev/rolled-back-from}'
+tail -3 reports/guard.jsonl
+```
+

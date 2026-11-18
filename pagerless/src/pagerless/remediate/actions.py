@@ -17,6 +17,7 @@ nothing (`?dryRun=All`), so a plan can be shown, approved (step 8.2) and only th
 from __future__ import annotations
 
 import copy
+import json
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -31,6 +32,7 @@ MIN_REPLICAS, MAX_REPLICAS = 1, 4
 SA_NAME = "pagerless-remediator"
 REVISION = "deployment.kubernetes.io/revision"
 HISTORY = "deployment.kubernetes.io/revision-history"
+MEMORY = "pagerless.dev/rolled-back-from"     # {image: when}, written by our own rollbacks (step 8.2)
 
 
 class Refused(Exception):
@@ -58,6 +60,35 @@ def _dep_path(name: str, sub: str = "") -> str:
 
 def _image(template: dict) -> str:
     return ",".join(c["image"] for c in template["spec"]["containers"])
+
+
+def _memory(dep: dict) -> dict[str, str]:
+    try:
+        return json.loads(dep["metadata"].get("annotations", {}).get(MEMORY, "{}"))
+    except ValueError:
+        return {}
+
+
+def _rolled_back_from(revs: dict[int, dict]) -> dict[str, int]:
+    """Images that were rolled back FROM, read from the cluster alone (works for our rollbacks, the runner's
+    `rollout undo` and anyone else's). A rollback RE-ACTIVATES an existing ReplicaSet and gives it a new
+    revision number; its old numbers move to the revision-history annotation. So if revision r belongs to a
+    ReplicaSet that already had an earlier revision, revision r re-activated it, and the image running at
+    r-1 (if different) is one somebody went back from. → {image: the revision that left it}"""
+    owner: dict[int, tuple[int, str]] = {}           # revision → (first revision of its RS, image)
+    for cur, rs in revs.items():
+        ann = rs["metadata"].get("annotations", {})
+        nums = [cur] + [int(x) for x in ann.get(HISTORY, "").split(",") if x.strip()]
+        for n in nums:
+            owner[n] = (min(nums), _image(rs["spec"]["template"]))
+    out: dict[str, int] = {}
+    for r, (first, img) in owner.items():
+        if r != first and (r - 1) in owner and owner[r - 1][1] != img:
+            prev = owner[r - 1][1]
+            out[prev] = max(out.get(prev, 0), r)
+    # ...unless that image ran again later (then someone deliberately brought it back).
+    # Still only a GUESS: re-releasing an old image also re-activates its ReplicaSet (journal 031).
+    return {img: r for img, r in out.items() if not any(n > r and owner[n][1] == img for n in owner)}
 
 
 def _alive(pod: dict) -> bool:
@@ -131,6 +162,14 @@ class Remediator:
         image = _image(target)
         if image == cur_image:
             res.notes.append(f"revision {to_revision} has the SAME image ({image}): this is a restart, not a rollback")
+        memory = _memory(dep)
+        if image in memory:
+            res.notes.append(f"⛔ pagerless rolled back FROM {image} at {memory[image]}: image tags are immutable, "
+                             "so going back to it would redeploy the same problem")
+        guess = _rolled_back_from(revs)
+        if image in guess and image not in memory:
+            res.notes.append(f"⚠️ revision {guess[image]} looks like a rollback away from {image} (or a re-release "
+                             "of an older image): check before approving")
         cur_rs = revs.get(current, {})
         if HISTORY in cur_rs.get("metadata", {}).get("annotations", {}):
             res.notes.append(
@@ -138,9 +177,12 @@ class Remediator:
                 f"{cur_rs['metadata']['annotations'][HISTORY]}): it may itself be the result of a rollback, and "
                 f"revision {to_revision} ({image}) may be the release that was rolled back FROM. Check before approving.")
         res.notes.append(f"plan: revision {current} ({cur_image}) → revision {to_revision} ({image})")
+        memory[cur_image] = res.at                                 # remember what we're leaving, IN the cluster
         patch = [{"op": "replace", "path": "/spec/template", "value": target},
                  {"op": "add", "path": "/metadata/annotations/kubernetes.io~1change-cause",
-                  "value": f"pagerless rollback to revision {to_revision} ({image})"}]
+                  "value": f"pagerless rollback to revision {to_revision} ({image})"},
+                 {"op": "add", "path": "/metadata/annotations/" + MEMORY.replace("/", "~1"),
+                  "value": json.dumps(dict(list(memory.items())[-10:]))}]
         self.api.patch(_dep_path(name), patch, kind="json", dry_run=dry_run)
         if not dry_run:
             res.after, res.done = self._wait_rolled_out(name), True
