@@ -1,0 +1,60 @@
+# Telemetry topics (step 5.3), written by Alloy in OTLP JSON. Read by detectors (Phase 6), replayable.
+# pod logs from shop + loadgen (the busiest: 3 partitions)
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: telemetry.logs
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 7200000                  # 2 h: "replay the last hour" always has a full hour
+    retention.bytes: 268435456             # and at most 256 MB per partition (laptop disk)
+---
+# shop metrics scraped every 30 s (RED, events, payments, memory/CPU)
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: telemetry.metrics
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 7200000                  # 2 h: "replay the last hour" always has a full hour
+    retention.bytes: 268435456             # and at most 256 MB per partition (laptop disk)
+---
+# Kubernetes events in shop, Chaos Mesh's own events removed
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: telemetry.k8s-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 7200000                  # 2 h: "replay the last hour" always has a full hour
+    retention.bytes: 268435456             # and at most 256 MB per partition (laptop disk)
+---
+# rollouts (ScalingReplicaSet events)
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: telemetry.deploys
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pagerless
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 7200000                  # 2 h: "replay the last hour" always has a full hour
+    retention.bytes: 268435456             # and at most 256 MB per partition (laptop disk)
