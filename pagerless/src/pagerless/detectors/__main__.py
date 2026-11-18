@@ -3,6 +3,8 @@
     uv run python -m pagerless.detectors backtest --from 2026-11-18T15:35 --to 2026-11-18T16:50
     uv run python -m pagerless.detectors backtest --minutes 90 --signal gateway_p95 --static gateway_p95=0.1
     uv run python -m pagerless.detectors watch                 # live: score the newest point every 30 s
+    uv run python -m pagerless.detectors iforest --train 2026-11-17T13:00/2026-11-18T03:00 \
+        --test 2026-11-18T03:00/2026-11-18T12:30 --out alerts.json   # 6.2; grade with: runner detect-eval
 
 The baseline learns each point's "normal" from the days BEFORE it (6 simulated days of 10 min), so the
 first 3 days of the range are only history. Times are UTC.
@@ -42,7 +44,15 @@ def main() -> None:
     w.add_argument("--every", type=float, default=30)
     w.add_argument("--threshold", type=float, default=4.0)
     w.add_argument("--signal", action="append", help="default: all")
+    f = sub.add_parser("iforest")
+    f.add_argument("--train", required=True, help="START/END (UTC ISO)")
+    f.add_argument("--test", required=True, help="START/END (UTC ISO)")
+    f.add_argument("--quantile", type=float, default=0.98)
+    f.add_argument("--out", help="write the alert windows (JSON) for `runner detect-eval`")
     a = ap.parse_args()
+    if a.cmd == "iforest":
+        run_iforest(a)
+        return
     if a.cmd == "watch":
         watch(a)
         return
@@ -66,6 +76,29 @@ def main() -> None:
               f"{static[sig.name]:g} alerts {len(fixed)}")
         for w0, w1, z in wins:
             print(f"   🚨 {utc(w0)}–{utc(w1)}  worst |z| {z:.1f}")
+
+
+def run_iforest(a) -> None:
+    import json
+
+    from pagerless.detectors.iforest import IForestDetector, load_features, windows
+
+    (tr0, tr1), (te0, te1) = ([parse_time(x) for x in r.split("/")] for r in (a.train, a.test))
+    t_train, X_train, names = load_features(tr0, tr1)
+    t_test, X_test, _ = load_features(te0, te1)
+    det = IForestDetector(quantile=a.quantile).fit(X_train)
+    flags = det.alerts(X_test)
+    wins = windows(t_test, flags)
+    print(f"iforest: {len(names)} features, trained on {len(X_train)} rows ({utc(tr0)}→{utc(tr1)}), "
+          f"tested on {len(X_test)} rows ({utc(te0)}→{utc(te1)}); threshold = {a.quantile:.0%} of training scores")
+    by_t = {float(t): i for i, t in enumerate(t_test)}
+    for w0, w1 in wins:
+        hint = ", ".join(f"{n} {z:+.1f}" for n, z in det.explain(X_test[by_t[w0]], names))
+        print(f"   🚨 {utc(w0)}–{utc(w1)}  ({(w1 - w0) / 60 + 0.5:.0f} min)  most unusual: {hint}")
+    print(f"{len(wins)} alert windows; alerting {flags.mean():.1%} of the test rows")
+    if a.out:
+        json.dump({"detector": f"iforest q{a.quantile}", "range": [te0, te1], "windows": wins}, open(a.out, "w"))
+        print(f"wrote {a.out}")
 
 
 def watch(a) -> None:

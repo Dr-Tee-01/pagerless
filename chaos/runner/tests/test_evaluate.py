@@ -32,3 +32,13 @@ def test_summary_reports_runs_that_never_ran():
                   log=lines.append)
     text = "\n".join(lines)
     assert "over 1 runs" in text and "not run (not counted): bad-deploy-catalog-crash" in text
+
+
+def test_detector_grading_counts_precision_recall_and_time_to_detect():
+    from runner.detect_eval import grade
+    truths = [{"run_id": "a", "scenario": "delay-catalog", "fault_type": "network_latency", "start": 1000, "end": 1420},
+              {"run_id": "b", "scenario": "pod-kill-cart", "fault_type": "pod_crash", "start": 5000, "end": 5200}]
+    alerts = [[1030, 1300], [3000, 3060]]                 # one during fault a, one false alarm
+    g = grade(alerts, truths)
+    assert (g["precision"], g["recall"], g["mttd_median_s"]) == (0.5, 0.5, 30)
+    assert g["recall_by_type"] == {"network_latency": "1/1", "pod_crash": "0/1"} and g["missed"] == ["pod-kill-cart"]

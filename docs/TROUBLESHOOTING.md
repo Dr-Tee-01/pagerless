@@ -134,6 +134,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 6.1 | `ps` shows `ps` itself at 70-200 % CPU | `ps` %CPU is the average over a process's lifetime, and the node was starved | Use `top -b -n 2` (second sample) for live CPU |
 | 2026-11-18 | 6.1 | Baseline misaligned after a loadgen restart | The simulated day started when Locust started | loadgen 0.3: the simulated day follows the wall clock |
 | 2026-11-18 | 6.1 | `gateway_5xx_ratio`: 0 points judged | With no 5xx at all the numerator has no series, so the ratio is empty | `(sum(...5xx...) or vector(0)) / sum(...)` |
+| 2026-11-18 | 6.2 | Isolation Forest recall 36 % at q 0.99 | 8 % of training rows were faults (yesterday's scenario building): the threshold landed above most fault scores (contamination) | Threshold chosen on validation; combine with the baseline (6.4) |
+| 2026-11-18 | 6.2 | Model trained on yesterday's clean time flagged 38-94 % of today's normal time | Drift: releases, restarts, memory levels changed overnight | Train on recent data (unsupervised); prefer rates over absolute memory |
+| 2026-11-18 | 6.2 | `ModuleNotFoundError: No module named 'pymongo'` in a grader script run from `pagerless/` | The agent project deliberately has no Mongo driver | `uv run --with pymongo python script.py` (grader-side only) |
 
 ## General debugging checklist (Docker)
 1. `docker ps -a`: is it running? What's the status/exit code?

@@ -7,6 +7,7 @@
   uv run python -m runner history --n 10                # the answer key (latest runs)
   uv run python -m runner eval --runs 10                 # step 4.4: inject → page the agent → grade (hours!)
   uv run python -m runner eval-report                   # accuracy from sre_bench.agent_results
+  uv run python -m runner detect-eval <alerts.json>     # a detector's precision/recall/MTTD (step 6.2)
   uv run python -m runner cleanup                       # remove any chaos the runner left behind,
                                                         # roll back a Deployment left on a bad release
 """
@@ -68,6 +69,12 @@ def cmd_eval(args) -> None:
     run_eval(args.runs, seed=args.seed, spacing=args.spacing, observe=args.observe, page_after=args.page_after)
 
 
+def cmd_detect_eval(args) -> None:
+    from runner.detect_eval import evaluate_file
+
+    evaluate_file(args.file)
+
+
 def cmd_eval_report(args) -> None:
     from runner.evaluate import print_summary
 
@@ -124,6 +131,9 @@ def main() -> None:
     er.add_argument("--n", type=int, default=50)
     er.add_argument("--prompt", help="only results for this prompt version")
     er.set_defaults(fn=cmd_eval_report)
+    de = sub.add_parser("detect-eval", help="grade a detector's alert windows (JSON) against the answer key")
+    de.add_argument("file")
+    de.set_defaults(fn=cmd_detect_eval)
     sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
     args = p.parse_args()
     args.fn(args)
