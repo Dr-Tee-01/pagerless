@@ -80,7 +80,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **6.1 Baselines** → [journal](journal/023-baselines.md) | Seasonality, z-scores, why static thresholds fail | Seasonal baseline detector on metrics | Flags injected latency; ignores normal peaks |
-| ⬜ | **6.2 Isolation Forest** | Unsupervised anomaly detection, precision/recall | Multivariate metric detector | Precision/recall measured vs ground truth |
+| ✅ | **6.2 Isolation Forest** → [journal](journal/024-isolation-forest.md) | Unsupervised anomaly detection, precision/recall | Multivariate metric detector | Precision/recall measured vs ground truth |
 | ⬜ | **6.3 Log templates** | Log parsing with Drain3, rare-pattern detection | "New or suddenly frequent log pattern" detector | Detects `Connection refused` burst |
 | ⬜ | **6.4 Correlator** | Alert grouping, service dependency graph, Redis sliding windows | Groups anomalies into incidents | 50 alerts → 1 incident with ranked suspects |
 

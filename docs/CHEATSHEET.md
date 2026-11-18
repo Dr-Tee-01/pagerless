@@ -335,6 +335,14 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Isolation Forest (step 6.2)
+```bash
+cd pagerless && uv run python -m pagerless.detectors iforest --train 2026-11-17T13:00/2026-11-18T03:00 --test 2026-11-18T08:30/2026-11-18T12:30 --out /tmp/alerts.json
+cd chaos/runner && uv run python -m runner detect-eval /tmp/alerts.json     # precision, recall by fault type, MTTD (grader side)
+uv run --with pymongo python <grader-script.py>                            # a one-off grader script from pagerless/ (the agent env has no Mongo driver, by design)
+```
+Report the held-out number; choose thresholds on a separate validation window.
+
 ## Baseline detector (step 6.1): from `pagerless/`
 ```bash
 uv run python -m pagerless.detectors backtest --from 2026-11-18T13:00 --to 2026-11-18T15:20   # replay history as if live (UTC), vs static lines

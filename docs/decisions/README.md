@@ -29,6 +29,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0023](0023-app-events.md) | App events: aiokafka, outbox on the order, natural ids for idempotency, dead letters | Accepted |
 | [0024](0024-telemetry-pipeline.md) | Telemetry pipeline: Alloy fans out to Kafka (OTLP JSON), chaos filtered at the source | Accepted |
 | [0025](0025-seasonal-baseline.md) | Seasonal baseline: per-slot median/MAD over 6 earlier days, clock-aligned season, Prometheus first | Accepted |
+| [0026](0026-isolation-forest.md) | Isolation Forest: 16 shop features, unsupervised, threshold chosen on validation, graded by the runner | Accepted |
 
 ## Template
 
