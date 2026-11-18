@@ -24,11 +24,17 @@ def main() -> None:
     p.add_argument("alert", help="what fired, in plain words")
     p.add_argument("--max-steps", type=int, default=10)
     p.add_argument("--out", help="write the investigation (report + trail) as JSON to this path (used by the eval)")
+    p.add_argument("--live", action="store_true", help="publish each step to Redis for the live page (python -m pagerless.ui)")
     args = p.parse_args()
 
     llm = from_env(log=lambda m: print(f"   ⚠️ {m}"))
     print(f"🔎 investigating with {llm.name}\n   alert: {args.alert}")
-    inv = investigate(llm, Toolbox.for_agent(), args.alert, max_steps=args.max_steps)
+    events = None
+    if args.live:
+        from pagerless.ui.live import Publisher
+        events = Publisher()
+        print("   📡 live: open http://127.0.0.1:8012 (python -m pagerless.ui)")
+    inv = investigate(llm, Toolbox.for_agent(), args.alert, max_steps=args.max_steps, events=events)
 
     print(f"\n⏹  {inv.stop_reason or 'stopped'} after {len(inv.steps)} tool calls, {inv.model_calls} model calls, "
           f"{inv.duration_s}s; tokens in={inv.input_tokens} out={inv.output_tokens} thinking={inv.thinking_tokens}; "

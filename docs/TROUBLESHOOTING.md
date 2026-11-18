@@ -163,3 +163,6 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 5. Out of memory on the Mac? `docker stats` and check the OrbStack memory usage.
 | 2026-11-18 | 7.2 | Eval: `search_knowledge` called 0 times in 10 runs | A cheap model follows the method in the prompt; a tool known only from its own description isn't picked | Check tool usage before crediting a feature; prompt method line = next experiment (needs a new eval) |
 | 2026-11-18 | 7.2 | Eval: partition-catalog-mongo answered `bad_deploy/catalog` | The previous run's `rollout undo` (14 min earlier) is a NEW IMAGE in the deploy history | Open: space runs after a bad-deploy further apart, or a general "rollback = fix" rule |
+| 2026-11-18 | 7.3 | Preview server stuck on "starting" | The desktop app runs the command without the shell's PATH (`uv` not found) and the first `uv sync` is slow | Absolute `/opt/homebrew/bin/uv` in `.claude/launch.json` |
+| 2026-11-18 | 7.3 | Live page showed `\u2192` instead of → | `json.dumps` escapes non-ASCII by default | Preview built with `ensure_ascii=False` (the model's input unchanged, so evals stay comparable) |
+| 2026-11-18 | 7.3 | Page change not visible after editing `page.html` | The server reads the page once at import | Restart the server (`preview_stop` + `preview_start`) |

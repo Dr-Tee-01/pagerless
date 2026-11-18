@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pagerless-live",
+      "runtimeExecutable": "/opt/homebrew/bin/uv",
+      "runtimeArgs": ["run", "--directory", "pagerless", "python", "-m", "pagerless.ui"],
+      "port": 8012
+    }
+  ]
+}
