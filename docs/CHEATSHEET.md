@@ -335,6 +335,16 @@ docker run -d --name cart --network shop-net -p 8004:8000 \
 ## Kafka
 *(added in step 5.1)*
 
+## Baseline detector (step 6.1): from `pagerless/`
+```bash
+uv run python -m pagerless.detectors backtest --from 2026-11-18T13:00 --to 2026-11-18T15:20   # replay history as if live (UTC), vs static lines
+uv run python -m pagerless.detectors backtest --minutes 60 --signal gateway_p95 --static gateway_p95=0.05
+uv run python -m pagerless.detectors watch                                  # live: newest point every 30 s, prints 🚨 / ✅
+pmset -g log | grep -E "Sleep  |Wake  |BatteryHealth" | tail                 # did the Mac sleep / run out of battery?
+docker exec pagerless-worker2 cat /proc/loadavg                             # node load (1, 5, 15 min)
+docker exec pagerless-worker2 sh -c 'top -b -n 2 -d 2 | tail -20'          # LIVE CPU per process (ps shows lifetime averages)
+```
+
 ## Telemetry pipeline (step 5.3)
 ```bash
 ./scripts/telemetry-replay.sh telemetry.logs 60 | python3 scripts/telemetry_summary.py --since-minutes 60   # replay the last hour; keep lines whose OWN time is in it

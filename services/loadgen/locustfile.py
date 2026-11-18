@@ -5,7 +5,8 @@ own rate-limit bucket). Every 1-3 s they do ONE action, chosen with realistic we
 looking (categories, search, product pages) is common; changing the cart is rarer.
 
 How many shoppers are active follows a DAILY CURVE (quiet at night, peaks at lunch and
-in the evening), fast-forwarded: one simulated day lasts DAY_SECONDS real seconds.
+in the evening), fast-forwarded: one simulated day lasts DAY_SECONDS real seconds, and follows the
+wall clock (simulated midnight at every multiple of DAY_SECONDS since the epoch: hh:00, hh:10 … UTC).
 
 Settings (environment variables):
   LOAD_SHAPE   day (default) | constant
@@ -25,6 +26,7 @@ Run:   uv run locust -H http://localhost:8007 --headless            (from servic
 import logging
 import os
 import random
+import time
 import uuid
 
 import gevent
@@ -160,8 +162,11 @@ DAY_CURVE = [0.08, 0.05, 0.04, 0.04, 0.05, 0.08, 0.15, 0.30, 0.45, 0.55, 0.60, 0
              0.85, 0.80, 0.65, 0.60, 0.65, 0.75, 0.90, 1.00, 0.95, 0.75, 0.45, 0.20]
 
 
-def simulated_hour(run_time: float, day_seconds: float) -> float:
-    return (run_time % day_seconds) / day_seconds * 24
+def simulated_hour(now: float, day_seconds: float) -> float:
+    """The simulated hour follows the WALL CLOCK (step 6.1), like a real shop's day: simulated midnight is
+    every multiple of DAY_SECONDS since the epoch (with 600 s: hh:00, hh:10, hh:20 ... UTC), whenever
+    Locust started. A restart no longer shifts the day, so a detector's baseline stays aligned."""
+    return (now % day_seconds) / day_seconds * 24
 
 
 def level_at(hour: float) -> float:
@@ -189,7 +194,7 @@ class TrafficShape(LoadTestShape):
             return None
         if self.mode == "constant":
             return self.constant, self.spawn_rate
-        hour = simulated_hour(self.get_run_time(), self.day_seconds)
+        hour = simulated_hour(time.time(), self.day_seconds)
         users = round(self.night + (self.peak - self.night) * level_at(hour))
         return users, self.spawn_rate
 
@@ -204,7 +209,7 @@ def start_summary_logger(environment, **_kwargs) -> None:
         while True:
             gevent.sleep(every)
             runner, total = environment.runner, environment.runner.stats.total
-            hour = simulated_hour(shape.get_run_time(), TrafficShape.day_seconds) if shape else 0
+            hour = simulated_hour(time.time(), TrafficShape.day_seconds) if shape else 0
             log.info(
                 "summary sim_hour=%05.2f users=%d rps=%.1f fail_pct=%.2f p50_ms=%s p95_ms=%s total_requests=%d total_failures=%d",
                 hour, runner.user_count, total.current_rps, total.fail_ratio * 100,

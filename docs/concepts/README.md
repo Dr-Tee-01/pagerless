@@ -30,6 +30,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [22](22-kafka.md) | Kafka: topics, partitions, keys, offsets, consumer groups, lag, KRaft, Strimzi | 5.1 |
 | [23](23-event-driven.md) | Event-driven design: commands vs events, idempotency keys, outbox, at-least-once, dead letters, traces across Kafka | 5.2 |
 | [24](24-telemetry-pipeline.md) | Telemetry pipelines: fan-out, OTLP, batching limits, replay by time, two clocks | 5.3 |
+| [25](25-baselines.md) | Baselines: seasonality, slots, robust z-scores (median/MAD), floors, k-of-n, look-ahead, why static thresholds fail | 6.1 |
 
 ## Coming up (in roadmap order)
 
