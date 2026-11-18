@@ -1,0 +1,87 @@
+# The remediator's identity and its WRITE permissions (step 8.1, ADR-0032).
+#
+# A SEPARATE ServiceAccount from pagerless-agent: the agent that reads evidence and talks to the LLM
+# never holds write rights. The remediator may do exactly four things:
+#   rollback  a shop Deployment   (patch deployments/<name>)
+#   restart   a shop Deployment   (patch deployments/<name>: a template annotation)
+#   scale     a shop Deployment   (patch deployments/<name>/scale)
+#   drain     a worker node       (patch nodes/<name>: cordon/uncordon; create pods/eviction in shop)
+#
+# RBAC can name WHICH objects (resourceNames) and WHICH verbs, but not WHAT a patch changes: "patch
+# deployments/catalog" would also allow a new image or root containers. That second fence is the
+# ValidatingAdmissionPolicy in remediator-policy.yaml.
+# Not granted: create/delete of anything, Secrets, pods/exec, StatefulSets (mongo, redis), other namespaces.
+# Check it:  kubectl auth can-i --list --as=system:serviceaccount:pagerless:pagerless-remediator -n shop
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pagerless-remediator
+  namespace: pagerless
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pagerless-remediator
+  namespace: shop
+rules:
+  # To plan an action it must see what's there (list can't be limited by name; reading is harmless).
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  # Rollback + restart: patch, and only these six Deployments.
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [gateway, cart, catalog, orders, payment, notifier]
+    verbs: [patch]
+  # Scale: the scale subresource of the same six.
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [gateway, cart, catalog, orders, payment, notifier]
+    verbs: [get, patch]
+  # Drain: evict (not delete) shop pods. Eviction respects PodDisruptionBudgets; delete would not.
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pagerless-remediator
+  namespace: shop
+subjects:
+  - kind: ServiceAccount
+    name: pagerless-remediator
+    namespace: pagerless
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pagerless-remediator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pagerless-remediator-nodes
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [nodes]
+    resourceNames: [pagerless-worker, pagerless-worker2]   # never the control plane
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pagerless-remediator-nodes
+subjects:
+  - kind: ServiceAccount
+    name: pagerless-remediator
+    namespace: pagerless
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pagerless-remediator-nodes

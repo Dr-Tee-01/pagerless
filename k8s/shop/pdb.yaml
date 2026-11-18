@@ -1,0 +1,30 @@
+# PodDisruptionBudgets (step 8.1): "never take more than one of these away at a time" during
+# VOLUNTARY disruptions: evictions (node drains, the remediator's drain), not crashes or chaos pod-kills.
+# Only the 2-replica Deployments: with 1 replica a budget of "max 1 unavailable" changes nothing,
+# and "min 1 available" would block every drain forever.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: gateway}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cart
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: cart}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: catalog
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: catalog}

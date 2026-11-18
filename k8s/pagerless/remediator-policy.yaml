@@ -1,0 +1,120 @@
+# The second fence (step 8.1, ADR-0032): WHAT the remediator's changes may contain.
+#
+# A ValidatingAdmissionPolicy is a rule the API server itself evaluates (in CEL, a small expression
+# language) on every matching request, AFTER RBAC said "allowed". No webhook server to run.
+# Each applies ONLY to requests made by the remediator's ServiceAccount (matchConditions): people,
+# CI and the shop's own deploys are unaffected.
+# One policy per kind: the API server type-checks every expression against every kind a policy
+# matches (status.typeChecking), so a Deployment rule and a Node rule can't share one policy.
+#
+#   Deployments:       replicas 1..4; every image from pagerless/; no new containers; still non-root;
+#                      same ServiceAccount; no hostNetwork/hostPID.
+#   deployments/scale: replicas 1..4.
+#   Nodes:             only spec.unschedulable may change (labels and taints stay).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pagerless-remediator-deployments
+spec:
+  failurePolicy: Fail                  # if the policy can't be evaluated, refuse (never fail open)
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments]       # the main resource only; "deployments/scale" is matched below
+  matchConditions:
+    - name: only-the-remediator
+      expression: request.userInfo.username == "system:serviceaccount:pagerless:pagerless-remediator"
+  variables:
+    - name: pod
+      expression: object.spec.template.spec
+    - name: oldPod
+      expression: oldObject.spec.template.spec
+  validations:
+    - expression: object.spec.replicas >= 1 && object.spec.replicas <= 4
+      message: "remediator: replicas must stay between 1 and 4"
+    - expression: variables.pod.containers.all(c, c.image.startsWith("pagerless/"))
+      message: "remediator: images must come from pagerless/ (the shop's own builds)"
+    - expression: variables.pod.containers.all(c, variables.oldPod.containers.exists(o, o.name == c.name))
+      message: "remediator: may not add containers"
+    - expression: >-
+        has(variables.pod.securityContext) && has(variables.pod.securityContext.runAsNonRoot) &&
+        variables.pod.securityContext.runAsNonRoot == true
+      message: "remediator: pods must stay non-root"
+    - expression: >-
+        (has(variables.pod.serviceAccountName) ? variables.pod.serviceAccountName : "") ==
+        (has(variables.oldPod.serviceAccountName) ? variables.oldPod.serviceAccountName : "")
+      message: "remediator: may not change the pods' ServiceAccount"
+    - expression: >-
+        !(has(variables.pod.hostNetwork) && variables.pod.hostNetwork) &&
+        !(has(variables.pod.hostPID) && variables.pod.hostPID)
+      message: "remediator: may not use the host's network or processes"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pagerless-remediator-deployments
+spec:
+  policyName: pagerless-remediator-deployments
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pagerless-remediator-scale
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments/scale]
+  matchConditions:
+    - name: only-the-remediator
+      expression: request.userInfo.username == "system:serviceaccount:pagerless:pagerless-remediator"
+  validations:
+    - expression: object.spec.replicas >= 1 && object.spec.replicas <= 4
+      message: "remediator: scale must stay between 1 and 4 replicas"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pagerless-remediator-scale
+spec:
+  policyName: pagerless-remediator-scale
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: pagerless-remediator-nodes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [nodes]
+  matchConditions:
+    - name: only-the-remediator
+      expression: request.userInfo.username == "system:serviceaccount:pagerless:pagerless-remediator"
+  validations:
+    - expression: >-
+        (has(object.metadata.labels) ? object.metadata.labels : {}) ==
+        (has(oldObject.metadata.labels) ? oldObject.metadata.labels : {})
+      message: "remediator: may not change node labels (only cordon/uncordon)"
+    - expression: >-
+        (has(object.spec.taints) ? object.spec.taints : []) ==
+        (has(oldObject.spec.taints) ? oldObject.spec.taints : [])
+      message: "remediator: may not change node taints (only cordon/uncordon)"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: pagerless-remediator-nodes
+spec:
+  policyName: pagerless-remediator-nodes
+  validationActions: [Deny]

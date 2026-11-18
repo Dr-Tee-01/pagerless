@@ -166,3 +166,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-18 | 7.3 | Preview server stuck on "starting" | The desktop app runs the command without the shell's PATH (`uv` not found) and the first `uv sync` is slow | Absolute `/opt/homebrew/bin/uv` in `.claude/launch.json` |
 | 2026-11-18 | 7.3 | Live page showed `\u2192` instead of → | `json.dumps` escapes non-ASCII by default | Preview built with `ensure_ascii=False` (the model's input unchanged, so evals stay comparable) |
 | 2026-11-18 | 7.3 | Page change not visible after editing `page.html` | The server reads the page once at import | Restart the server (`preview_stop` + `preview_start`) |
+| 2026-11-18 | 8.1 | `kubectl get … custom-columns=….containers[0]…` → `zsh: no matches found` | zsh expands `[0]` as a glob | Quote the whole argument |
+| 2026-11-18 | 8.1 | ValidatingAdmissionPolicy `status.typeChecking`: `undefined field 'replicas'` (Node) / `'taints'` (Deployment) | One policy matched two kinds; each expression is type-checked against every matched kind | One policy per kind |
+| 2026-11-18 | 8.1 | `kubectl auth can-i create pods/eviction` → no, although RBAC allows it | Subresources need the flag | `kubectl auth can-i create pods --subresource=eviction` |
+| 2026-11-18 | 8.1 | `kubectl apply -k k8s/shop` says mongo/redis "configured" with no change | No-op apply report for StatefulSets | Check with `kubectl diff -k` before worrying |
+| 2026-11-18 | 8.1 | Drain "took 0 s", all evictions at once | After an eviction the Deployment still counts the terminating pod (preStop) as available | Wait for N Ready pods without `deletionTimestamp` |
+| 2026-11-18 | 8.1 | Rollback plan target = a bad release | Rollbacks renumber revisions: after a fix, "one back" is what you left | Newest earlier revision with a different image, shown in the plan; check health after (8.3) |
