@@ -36,6 +36,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [28](28-correlation.md) | Correlation: time grouping, Redis sorted sets as sliding windows, dependency graphs, victims vs causes | 6.4 |
 | [29](29-traces-for-diagnosis.md) | Traces for diagnosis: error path, deepest failing span, self time, service graphs, sampling, bounded queries | 7.1 |
 | [30](30-rag.md) | RAG: chunking, embeddings and task types, cosine similarity, brute-force vs indexed vector search, leakage | 7.2 |
+| [31](31-live-streams.md) | Live streams: Redis pub/sub vs lists vs Kafka, Server-Sent Events vs WebSockets, subscribe-before-history | 7.3 |
 
 ## Coming up (in roadmap order)
 

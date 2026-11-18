@@ -139,3 +139,16 @@ def test_fallback_sticks_to_the_model_that_answered():
     assert fb.complete([Message.user("1")]).text == "b"         # a failed → b
     assert fb.complete([Message.user("2")]).text == "b"         # stays on b (a would work now, but signatures)
     assert a.calls == 1
+
+
+def test_events_tell_the_story_in_order_and_a_broken_listener_changes_nothing():
+    script = [tool_call("get_pods", {"service": "cart"}), "cart pods are fine", json.dumps(REPORT)]
+    seen = []
+    investigate(MockClient(list(script)), FakeToolbox(), "gateway 5xx high", log=quiet, events=seen.append)
+    assert [e["kind"] for e in seen] == ["started", "tool_call", "tool_result", "thought", "report", "finished"]
+    assert seen[1]["tool"] == "get_pods" and seen[2]["chars"] > 0 and seen[4]["report"] == REPORT
+
+    def broken(_e):
+        raise RuntimeError("redis down")
+    inv = investigate(MockClient(list(script)), FakeToolbox(), "gateway 5xx high", log=quiet, events=broken)
+    assert inv.report == REPORT                                   # the live view failing never breaks a diagnosis

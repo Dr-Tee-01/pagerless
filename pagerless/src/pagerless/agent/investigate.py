@@ -73,8 +73,19 @@ def _valid(report: Any) -> dict[str, Any]:
 
 
 def investigate(llm: LLMClient, toolbox, alert: str, *, max_steps: int = 10, max_input_tokens: int = 200_000,
-                log: Callable[[str], None] = print) -> Investigation:
+                log: Callable[[str], None] = print,
+                events: Callable[[dict], None] | None = None) -> Investigation:
+    """events (step 7.3): called with one dict per moment of the investigation (started, thought, tool_call,
+    tool_result, report, finished), e.g. to publish them live. Never required; failures in it are ignored."""
+    def emit(kind: str, **data) -> None:
+        if events:
+            try:
+                events({"kind": kind, "t": time.time(), **data})
+            except Exception:  # noqa: BLE001 - a broken live view must never break the investigation
+                pass
+
     inv = Investigation(alert=alert, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    emit("started", alert=alert, started_at=inv.started_at, max_steps=max_steps)
     t0 = time.monotonic()
     history: list[Message] = [Message.user(
         f"ALERT at {inv.started_at}: {alert}\nInvestigate with the tools and find the root cause.")]
@@ -87,16 +98,20 @@ def investigate(llm: LLMClient, toolbox, alert: str, *, max_steps: int = 10, max
             if r.text.strip():
                 inv.notes.append(r.text.strip())
                 log(f"   💭 {r.text.strip()[:300]}")
+                emit("thought", step=step, text=r.text.strip()[:2000])
             if not r.tool_calls:
                 inv.stop_reason = "model finished"
                 break
             for call in r.tool_calls:
+                emit("tool_call", step=step, tool=call.name, arguments=dict(call.arguments))
                 result = toolbox.run(call)
                 text = json.dumps(result, default=str)
                 err = result.get("error") if isinstance(result, dict) else None
                 inv.steps.append(Step(step, call.name, dict(call.arguments), len(text), err))
                 log(f"   step {step}: {call.name}({json.dumps(call.arguments)[:160]}) -> {len(text)} chars"
                     + (f"  ⚠️ {err[:120]}" if err else ""))
+                emit("tool_result", step=step, tool=call.name, chars=len(text), error=err,
+                     preview=json.dumps(result, default=str, ensure_ascii=False)[:600])  # readable "→", not "→"
                 history.append(Message.tool_result(call, text))
             if inv.input_tokens > max_input_tokens:
                 inv.stop_reason = f"token budget ({inv.input_tokens} > {max_input_tokens} input tokens)"
@@ -109,8 +124,11 @@ def investigate(llm: LLMClient, toolbox, alert: str, *, max_steps: int = 10, max
                          response_schema=REPORT_SCHEMA, max_output_tokens=2048)
         inv.add_usage(r.usage, r.model)
         inv.report = _valid(r.json())
+        emit("report", report=inv.report)
     except (LLMError, ValueError) as exc:
         inv.error = f"{type(exc).__name__}: {exc}"
         log(f"   ❌ {inv.error[:300]}")
     inv.duration_s = round(time.monotonic() - t0, 1)
+    emit("finished", stop_reason=inv.stop_reason, error=inv.error, duration_s=inv.duration_s,
+         input_tokens=inv.input_tokens, output_tokens=inv.output_tokens, model_calls=inv.model_calls, models=inv.models)
     return inv

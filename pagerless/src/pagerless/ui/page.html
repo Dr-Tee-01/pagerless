@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagerless live</title>
+<style>
+  :root { --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+          --tool: #2f5bd3; --thought: #7a4fc4; --ok: #1f8a4c; --err: #c2362b; --warn: #a86b00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --card: #1f1f1d; --ink: #ecebe6; --muted: #9b9a94; --line: #34332f;
+            --tool: #7ea0ff; --thought: #b79cf0; --ok: #5cc48a; --err: #f07a6f; --warn: #e0a940; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+  header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 16px; }
+  h1 { margin: 0; font-size: 17px; }
+  #status { color: var(--muted); font-size: 13px; }
+  #alert { margin-top: 6px; font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .ev { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .ev .head { font-size: 13px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+  .tool .name { color: var(--tool); font-weight: 600; }
+  .thought { border-left: 3px solid var(--thought); }
+  .err { border-left: 3px solid var(--err); }
+  pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, Menlo, monospace; color: var(--muted); }
+  .report { border: 2px solid var(--ok); }
+  .report h2 { margin: 0 0 6px; font-size: 16px; color: var(--ok); }
+  .report ul { margin: 6px 0 0 18px; padding: 0; }
+  .ruled { color: var(--muted); margin-top: 6px; }
+  .report ul.ruled { list-style: none; margin-left: 0; }
+  .finished { color: var(--muted); font-size: 13px; text-align: center; }
+  .empty { color: var(--muted); text-align: center; margin-top: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pagerless · live investigation</h1>
+  <div id="status">connecting…</div>
+  <div id="alert"></div>
+</header>
+<main id="log"><p class="empty">Waiting for an investigation. Start one with<br><code>python -m pagerless.agent --live "&lt;alert&gt;"</code></p></main>
+<script>
+const log = document.getElementById("log"), statusEl = document.getElementById("status"), alertEl = document.getElementById("alert");
+let t0 = null;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const since = t => t0 ? `+${(t - t0).toFixed(1)} s` : "";
+function card(cls, head) { const c = el("div", "ev " + cls); c.appendChild(el("div", "head", head)); log.appendChild(c); c.scrollIntoView({block: "end", behavior: "smooth"}); return c; }
+function show(e) {
+  if (e.kind === "started") { log.innerHTML = ""; t0 = e.t; alertEl.textContent = "🚨 " + e.alert; statusEl.textContent = `investigating · started ${e.started_at}`; return; }
+  if (e.kind === "thought") { const c = card("thought", `💭 thinking · step ${e.step} · ${since(e.t)}`); c.appendChild(el("div", "", e.text)); return; }
+  if (e.kind === "tool_call") { const c = card("tool", ""); c.firstChild.innerHTML = ""; c.firstChild.append(el("span", "name", "🔧 " + e.tool), el("span", "", `step ${e.step} · ${since(e.t)}`)); c.appendChild(el("pre", "", JSON.stringify(e.arguments))); c.id = `call-${e.step}-${e.tool}`; return; }
+  if (e.kind === "tool_result") {
+    const c = card(e.error ? "err" : "", `${e.error ? "⚠️" : "📥"} ${e.tool} returned ${e.chars} chars · ${since(e.t)}`);
+    c.appendChild(el("pre", "", e.error ? e.error : e.preview + (e.chars > e.preview.length ? " …" : ""))); return;
+  }
+  if (e.kind === "report") {
+    const r = e.report, c = card("report", "");
+    c.firstChild.remove();
+    c.appendChild(el("h2", "", `📋 ${r.fault_type} → ${r.root_cause_service}  (${r.root_cause_component}) · confidence ${r.confidence}`));
+    c.appendChild(el("div", "", r.summary));
+    const ul = el("ul"); (r.evidence || []).forEach(x => ul.appendChild(el("li", "", x))); c.appendChild(ul);
+    if ((r.ruled_out || []).length) {
+      c.appendChild(el("div", "ruled", "Ruled out:"));
+      const ro = el("ul", "ruled"); r.ruled_out.forEach(x => ro.appendChild(el("li", "", "✗ " + x))); c.appendChild(ro);
+    }
+    if (r.suggested_fix) c.appendChild(el("div", "", "Fix: " + r.suggested_fix)); return;
+  }
+  if (e.kind === "finished") {
+    statusEl.textContent = `finished · ${e.stop_reason || e.error || "done"} · ${e.duration_s}s · ${e.model_calls} model calls · ${e.input_tokens} input tokens`;
+    log.appendChild(el("p", "finished", "— end of investigation —"));
+  }
+}
+const src = new EventSource("/events");
+src.onopen = () => { if (!t0) statusEl.textContent = "connected · waiting for an investigation"; };
+src.onmessage = m => show(JSON.parse(m.data));
+src.onerror = () => { statusEl.textContent = "disconnected · retrying…"; };
+</script>
+</body>
+</html>
