@@ -7,8 +7,8 @@ import pytest
 from runner import prom
 from runner.scenarios import CHAOS, DEPLOYS, NS, SCENARIOS
 
-FAULT_TYPES = {"pod_crash", "network_latency", "network_partition", "cpu_saturation", "bad_deploy"}
-SERVICES = {"gateway", "cart", "catalog"}
+FAULT_TYPES = {"pod_crash", "network_latency", "network_partition", "cpu_saturation", "bad_deploy", "none"}
+SERVICES = {"gateway", "cart", "catalog", "none"}
 
 
 def seconds(duration: str) -> int:
@@ -114,3 +114,48 @@ def test_deploy_fault_refuses_to_start_from_a_bad_baseline(monkeypatch):
     state["rollout_complete"] = True
     fault.check_baseline()
     assert fault.previous_revision == 7             # what remove() will roll back to
+
+
+
+# ---------- step 9.1: the benchmark set ----------
+def test_twelve_failures_plus_red_herrings_and_negatives():
+    from runner.scenarios import FAILURES, NEGATIVES
+    assert len(FAILURES) == 12
+    assert {s.fault_type for n, s in SCENARIOS.items() if n in FAILURES} == FAULT_TYPES - {"none"}
+    herrings = [s for s in SCENARIOS.values() if s.decoy and s.fault_type != "none"]
+    assert len(herrings) >= 2 and len(NEGATIVES) >= 2
+    for s in SCENARIOS.values():
+        if s.decoy:                                              # the decoy is never the root cause
+            assert s.decoy.deployment != s.root_cause_service
+            assert s.decoy.kind in ("restart", "scale") and 0 < s.decoy.lead_seconds < 15 * 60
+    for s in NEGATIVES.values():
+        assert (s.fault_type, s.root_cause_service) == ("none", "none")
+
+
+def test_agent_vocabulary_can_express_every_answer():
+    import importlib.util
+    import pathlib
+    src = pathlib.Path(__file__).resolve().parents[3] / "pagerless/src/pagerless/agent/prompts.py"
+    spec = importlib.util.spec_from_file_location("prompts_for_test", src)
+    text = src.read_text()
+    for s in SCENARIOS.values():
+        assert f'"{s.fault_type}"' in text and f'"{s.root_cause_service}"' in text
+
+
+def test_every_scenario_has_an_alert():
+    from runner.evaluate import ALERTS, EVAL_SET
+    for name in EVAL_SET:
+        assert name in SCENARIOS and EVAL_SET[name] in ALERTS
+
+
+def test_fingerprints_ignore_noise_but_not_failure_modes():
+    from runner.repro import compare, fingerprint
+    base = {"gateway_requests": 1000, "gateway_5xx": 0, "peak_p95_ms_by_service": {"gateway": 40, "catalog": 954},
+            "peak_pods_not_ready": 0, "container_restarts_by_pod": {}, "oom_killed_pods": [],
+            "peak_cpu_throttled_pct_by_pod": {"catalog-abc-1": 12}}
+    a = fingerprint(base)
+    assert a == {"errors": "none", "slow": ["catalog"], "not_ready": False, "restarts": False, "oom": False, "throttled": []}
+    noisy = fingerprint(base | {"gateway_5xx": 2, "peak_p95_ms_by_service": {"gateway": 55, "catalog": 1200}})
+    assert compare([a, noisy]) == (True, [])
+    other = fingerprint(base | {"gateway_5xx": 300, "peak_pods_not_ready": 2})
+    assert compare([a, other]) == (False, ["errors", "not_ready"])

@@ -19,7 +19,7 @@ import sys
 
 from runner import k8s, store
 from runner.run import run_scenario
-from runner.scenarios import DEPLOYS, NS, SCENARIOS, BadDeploy
+from runner.scenarios import DEPLOYS, NS, SCENARIOS, BadDeploy, NoFault
 
 
 def cmd_list(_args) -> None:
@@ -28,13 +28,19 @@ def cmd_list(_args) -> None:
 
 
 def validate_one(s) -> str:
+    decoy = ""
+    if s.decoy:                                     # the innocent target must exist
+        k8s.kubectl("-n", NS, "get", f"deployment/{s.decoy.deployment}", "-o", "name")
+        decoy = f"  + {s.decoy.describe()}"
+    if isinstance(s, NoFault):
+        return "nothing to inject (negative test)" + decoy
     if isinstance(s, BadDeploy):
         # The API server checks the deployment and container exist; the image must be on every node.
         out = k8s.kubectl("-n", NS, "set", "image", f"deployment/{s.deployment}", f"{s.container}={s.image}",
                           "--dry-run=server").strip()
         missing = k8s.nodes_missing_image(s.image)
-        return out + (f"  ⚠️ image not loaded on {missing}" if missing else "  (image on all workers)")
-    return k8s.apply(s.manifest("0" * 32), dry_run=True)
+        return out + (f"  ⚠️ image not loaded on {missing}" if missing else "  (image on all workers)") + decoy
+    return k8s.apply(s.manifest("0" * 32), dry_run=True) + decoy
 
 
 def cmd_validate(_args) -> None:
@@ -139,6 +145,12 @@ def main() -> None:
     ie.add_argument("file")
     ie.set_defaults(fn=lambda args: __import__("runner.detect_eval", fromlist=["x"]).evaluate_incidents_file(args.file))
     sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
+    rp = sub.add_parser("repro", help="step 9.1: run scenarios N times and compare impact fingerprints (no agent)")
+    rp.add_argument("scenarios", nargs="*", help="default: all")
+    rp.add_argument("--runs", type=int, default=2)
+    rp.add_argument("--cooldown", type=int, default=120)
+    rp.set_defaults(fn=lambda a: __import__("runner.repro", fromlist=["x"]).repro(a.scenarios or list(SCENARIOS),
+                                                                                   a.runs, a.cooldown))
     args = p.parse_args()
     args.fn(args)
 

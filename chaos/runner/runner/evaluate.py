@@ -47,6 +47,13 @@ EVAL_SET = {
     "delay-catalog": "latency",
     "cpu-stress-gateway": "latency",
     "bad-deploy-catalog-crash": "rollout",
+    # step 9.1
+    "delay-cart": "latency",
+    "partition-cart-catalog": "errors",
+    "delay-catalog-after-cart-restart": "latency",
+    "partition-cart-redis-after-catalog-scale": "errors",
+    "no-fault-false-alarm": "errors",                 # a false alarm: the right answer is "none"
+    "no-fault-after-gateway-restart": "latency",
 }
 
 
