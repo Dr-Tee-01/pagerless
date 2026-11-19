@@ -106,6 +106,37 @@ def reset_shop(log=print) -> list[str]:
     return fixed
 
 
+# ---------- before each run: is the MACHINE healthy? (journal 035: an overloaded VM made probes time out) ----------
+MAX_LOAD = 8.0          # the Mac's 1-minute load average (10 cores); above it, probes start timing out
+
+
+def host_load() -> float:
+    import os
+    return os.getloadavg()[0]
+
+
+def prometheus_ready() -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://localhost:8009/-/ready", timeout=5) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def wait_calm(timeout_s: int = 900, log=print, sleep=time.sleep) -> float | None:
+    """Wait until Prometheus answers and the Mac isn't overloaded. → the load, or None if it never calmed."""
+    deadline = time.time() + timeout_s
+    while True:
+        load = host_load()
+        if load < MAX_LOAD and prometheus_ready():
+            return round(load, 1)
+        if time.time() > deadline:
+            return None
+        log(f"   ⏸  machine busy (load {load:.1f}, Prometheus {'up' if prometheus_ready() else 'DOWN'}): waiting")
+        sleep(30)
+
+
 # ---------- run ----------
 def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | None = None, log=print) -> int:
     with store.collection("bench") as b:
@@ -121,6 +152,10 @@ def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | No
             log(f"   spacing {spacing}s")
             time.sleep(spacing)
         log(f"▶ [{i + 1}/{len(bench['plan'])}] {name}")
+        load = wait_calm(log=log)
+        if load is None:
+            log("   🛑 the machine stayed overloaded for 15 min: batch stopped (nothing counted)")
+            break
         args = ("--remediate", remediate) if remediate else ()
         r = one_run(name, observe=300, page_after=45, agent_timeout=600, log=log, agent_args=args,
                     on_paged=last_rollouts)
@@ -134,7 +169,8 @@ def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | No
         if "run_id" in r:
             with store.agent_results_collection() as ar:
                 ar.update_one({"run_id": r["run_id"]}, {"$set": {"bench": {"id": bench_id, "index": i,
-                                                                           "remediate": remediate, "reset": reset}}})
+                                                                           "remediate": remediate, "reset": reset,
+                                                                           "host_load": load}}})
     return len(todo)
 
 

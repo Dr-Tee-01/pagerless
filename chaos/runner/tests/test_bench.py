@@ -84,6 +84,7 @@ def test_an_agent_that_never_started_is_not_counted(monkeypatch):
     monkeypatch.setattr(bench, "code_version", lambda: {"commit": "x", "dirty": False})
     monkeypatch.setattr(bench, "prompt_version", lambda: "p")
     monkeypatch.setattr(bench, "reset_shop", lambda log=None: [])
+    monkeypatch.setattr(bench, "wait_calm", lambda log=None: 2.0)
     calls = []
     monkeypatch.setattr(bench, "one_run", lambda *a, **k: calls.append(1) or
                         {"run_id": "r", "agent": {"error": "GEMINI_API_KEY is not set", "tool_calls": 0}})
@@ -103,3 +104,13 @@ def test_reset_shop_scales_back_only_what_drifted(monkeypatch):
     monkeypatch.setattr(bench.k8s, "kubectl", kubectl)
     assert bench.reset_shop(log=lambda m: None) == ["gateway 3→2"]
     assert [c for c in calls if c[2] == "scale"] == [("-n", "shop", "scale", "deployment/gateway", "--replicas=2")]
+
+
+def test_wait_calm_waits_for_a_quiet_machine_and_gives_up(monkeypatch):
+    from runner import bench
+    loads = iter([11.3, 9.0, 5.9])
+    monkeypatch.setattr(bench, "host_load", lambda: next(loads))
+    monkeypatch.setattr(bench, "prometheus_ready", lambda: True)
+    assert bench.wait_calm(log=lambda m: None, sleep=lambda s: None) == 5.9
+    monkeypatch.setattr(bench, "host_load", lambda: 12.0)
+    assert bench.wait_calm(timeout_s=0, log=lambda m: None, sleep=lambda s: None) is None
