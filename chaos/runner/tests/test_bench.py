@@ -66,3 +66,25 @@ def test_charts_are_written(tmp_path):
                   result("no-fault-false-alarm", "none/none", "none/none", True)], None)["rows"]
     assert chart(summarise(rows), rows, tmp_path) == ["accuracy.png", "per-scenario.png"]
     assert (tmp_path / "accuracy.png").stat().st_size > 5000
+
+
+def test_an_agent_that_never_started_is_not_counted(monkeypatch):
+    from runner import bench
+
+    class Coll:
+        def __init__(self): self.updated = []
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def find_one(self, q): return {"plan": ["delay-cart", "delay-cart"]}
+        def find(self, *a, **k): return []
+        def update_one(self, q, u): self.updated.append(u)
+    c = Coll()
+    monkeypatch.setattr(bench.store, "collection", lambda n: c)
+    monkeypatch.setattr(bench.store, "agent_results_collection", lambda: c)
+    monkeypatch.setattr(bench, "code_version", lambda: {"commit": "x", "dirty": False})
+    monkeypatch.setattr(bench, "prompt_version", lambda: "p")
+    calls = []
+    monkeypatch.setattr(bench, "one_run", lambda *a, **k: calls.append(1) or
+                        {"run_id": "r", "agent": {"error": "GEMINI_API_KEY is not set", "tool_calls": 0}})
+    bench.run("b", 2, spacing=0, log=lambda m: None)
+    assert calls == [1] and c.updated == []                      # stopped after one, nothing tagged

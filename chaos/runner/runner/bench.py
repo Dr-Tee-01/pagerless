@@ -103,6 +103,12 @@ def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | No
         args = ("--remediate", remediate) if remediate else ()
         r = one_run(name, observe=300, page_after=45, agent_timeout=600, log=log, agent_args=args,
                     on_paged=last_rollouts)
+        ag = r.get("agent") or {}
+        if "run_id" in r and ag.get("error") and not ag.get("tool_calls") and not ag.get("model_calls"):
+            # The agent never started (no key, no quota, crash): that's the harness, not the agent.
+            # Leave the run untagged (it'll be retried) and stop: the next runs would fail the same way.
+            log(f"   🛑 infrastructure failure, not counted, batch stopped: {ag['error'][-200:]}")
+            break
         if "run_id" in r:
             with store.agent_results_collection() as ar:
                 ar.update_one({"run_id": r["run_id"]}, {"$set": {"bench": {"id": bench_id, "index": i,
