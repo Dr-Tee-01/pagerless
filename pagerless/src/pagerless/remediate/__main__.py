@@ -116,7 +116,7 @@ def verify(rem: Remediator) -> int:
 
 
 def _show_decision(d) -> None:
-    icon = {"done": "✅", "pending": "⏳", "observed": "👀", "refused": "🛑"}.get(d.outcome, "?")
+    icon = {"done": "✅", "pending": "⏳", "observed": "👀", "refused": "🛑", "reverted": "↩️", "failed": "🚨", "escalated": "📣"}.get(d.outcome, "?")
     print(f"{icon} {d.outcome}  [{d.id}] {d.action} {d.target} {json.dumps(d.args) if d.args else ''} "
           f"(mode {d.mode}, needs {d.needs})")
     for n in d.plan.get("notes", []):
@@ -125,13 +125,18 @@ def _show_decision(d) -> None:
         print(f"   why  • {r}")
     if d.result.get("after"):
         print(f"   after: {json.dumps(d.result['after'])}")
+    if v := d.result.get("verify"):
+        print(f"   health before: {json.dumps(v['before'])}")
+        print(f"   health after:  {json.dumps(v['after'])}  → {v['verdict']}")
+    if u := d.result.get("undo"):
+        print(f"   undo: {json.dumps(u.get('after') or u.get('notes'))}")
 
 
 def guard_cmd(a) -> int:
     from pagerless.remediate.guard import ESCALATIONS, Guard
     from pagerless.ui.live import Publisher
 
-    if a.cmd in ("pause", "resume", "pending", "escalations"):
+    if a.cmd in ("pause", "resume", "pending", "escalations", "resolve"):
         g = Guard(None)                                            # no cluster needed for these
         if a.cmd == "pause":
             g.pause(a.why)
@@ -139,6 +144,10 @@ def guard_cmd(a) -> int:
         elif a.cmd == "resume":
             g.resume()
             print("▶️  remediation resumed")
+        elif a.cmd == "resolve":
+            rec = g.resolve()
+            print(f"✅ resolved [{rec['id']}] {rec['action']} {rec['target']} from {rec['at']}" if rec
+                  else "nothing unverified")
         elif a.cmd == "pending":
             for d in g.pending():
                 print(f"⏳ [{d['id']}] {d['action']} {d['target']} {d['args']}  needs {d['needs']}: {'; '.join(d['reasons'])}")
@@ -151,7 +160,7 @@ def guard_cmd(a) -> int:
         notify = Publisher()
     except Exception:  # noqa: BLE001 - the live page is optional
         notify = None
-    g = Guard(Remediator.as_remediator(log=print), notify=notify)
+    g = Guard(Remediator.as_remediator(log=print), notify=notify, verify=not getattr(a, "no_verify", False))
     if a.cmd == "request":
         args = {k: v for k, v in (("replicas", a.replicas), ("to_revision", a.to_revision)) if v is not None}
         d = g.request(a.action, a.target, args, mode=a.mode, why=a.why)
@@ -186,15 +195,17 @@ def main() -> None:
     s.add_argument("--to-revision", type=int)
     s.add_argument("--mode", choices=["observe", "approve", "auto"], default="approve")
     s.add_argument("--why", default="")
+    s.add_argument("--no-verify", action="store_true", help="skip the health check + automatic undo (step 8.3)")
     for name in ("approve", "deny"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("pending")
     sub.add_parser("escalations")
     sub.add_parser("pause").add_argument("why", nargs="?", default="paused by a human")
     sub.add_parser("resume")
+    sub.add_parser("resolve", help="after checking it: clear an action whose process died before verifying it")
     a = p.parse_args()
 
-    if a.cmd in ("request", "approve", "deny", "pending", "escalations", "pause", "resume"):
+    if a.cmd in ("request", "approve", "deny", "pending", "escalations", "pause", "resume", "resolve"):
         sys.exit(guard_cmd(a))
     rem = Remediator.as_remediator(log=print)
     if a.cmd == "verify":

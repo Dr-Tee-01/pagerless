@@ -160,3 +160,13 @@ def test_reactivation_guess_ignores_images_that_ran_again():
     # 1: A, 2: B, 3: A again (re-activation → B left at 3), 4: B again (re-activation → A left at 4)
     revs = {3: rs(3, "A", history="1"), 4: rs(4, "B", history="2")}
     assert _rolled_back_from(revs) == {"A": 4}                                 # B ran again at 4: not flagged
+
+
+def test_rolling_back_to_a_remembered_image_on_purpose_forgets_it():
+    import json as _json
+    d = dep(6, "pagerless/catalog:0.10.2")
+    d["metadata"]["annotations"]["pagerless.dev/rolled-back-from"] = _json.dumps({"pagerless/catalog:0.10": "t1"})
+    r = rem({DEP: d, RSS: {"items": [rs(5, "pagerless/catalog:0.10"), rs(6, "pagerless/catalog:0.10.2")]}})
+    r.rollback("catalog", to_revision=5, dry_run=True)
+    memory = _json.loads(next(op["value"] for op in r.api.writes[0][2] if "rolled-back-from" in op["path"]))
+    assert memory == {"pagerless/catalog:0.10.2": memory["pagerless/catalog:0.10.2"]}   # 0.10 forgotten, 0.10.2 left

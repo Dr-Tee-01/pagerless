@@ -644,3 +644,14 @@ kubectl -n shop get deploy catalog -o jsonpath='{.metadata.annotations.pagerless
 tail -3 reports/guard.jsonl
 ```
 
+## Verify & auto-revert (step 8.3): from `pagerless/`
+```bash
+uv run python -c "from pagerless.remediate.health import snapshot; print(snapshot(60))"   # gateway health now
+uv run python -m pagerless.remediate request rollback catalog --mode auto            # verifies + undoes if worse
+uv run python -m pagerless.remediate request scale catalog --replicas 3 --mode auto --no-verify
+uv run python -m pagerless.remediate resolve          # after checking: clear an action whose process died
+uv run python -m pagerless.agent --live --remediate auto "gateway 5xx error rate above 5% for the last minute"
+docker compose exec -T redis redis-cli -n 4 GET pagerless:guard:inflight
+docker context ls                                     # which engine runs Docker (here: OrbStack)
+```
+
