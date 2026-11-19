@@ -664,3 +664,14 @@ uv run python -c "from pagerless.postmortem.build import impact_window; print(im
 uv run python -m pagerless.kb search "<symptoms>"                           # postmortems come back as kind postmortem
 ```
 
+## SRE-Bench (steps 9.1–9.2): from `chaos/runner/` (grader side; run from a clean worktree)
+```bash
+uv run python -m runner list                      # 16 scenarios: 12 faults, red herrings, negatives
+uv run python -m runner validate                  # server-side dry run of every scenario (+ decoy targets)
+caffeinate -i uv run python -u -m runner repro [scenario …] --runs 2    # reproducibility (no agent, no LLM)
+uv run python -m runner rescore ../../bench/results/repro-<ts>.json     # re-apply the current fingerprint
+uv run python -m runner bench new --per-scenario 3 --seed 7             # 48-run plan, fixed by the seed
+caffeinate -i uv run python -u -m runner bench run <id> --max-runs 12 --remediate auto   # a day's batch
+uv run python -m runner bench report <id>                               # docs/bench/<id>/README.md + charts
+```
+

@@ -41,6 +41,7 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [33](33-guardrails.md) | Guardrails: autonomy levels, risk rules, distributed locks, atomic budgets, kill switches, escalation, rollback memory | 8.2 |
 | [34](34-closed-loop-remediation.md) | Closed-loop remediation: health before/after, settle time, thresholds, undo, stuck rollouts, crash-safe verification, playbooks | 8.3 |
 | [35](35-postmortems.md) | Blameless postmortems: facts from records, prose from a model, customer impact from metrics, KB admission | 8.4 |
+| [36](36-benchmark-design.md) | Benchmark design: coverage, red herrings, negative tests, reproducibility fingerprints | 9.1 |
 
 ## Coming up (in roadmap order)
 
