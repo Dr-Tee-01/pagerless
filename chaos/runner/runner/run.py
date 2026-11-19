@@ -20,9 +20,9 @@ import uuid
 from datetime import datetime, timezone
 
 from runner import k8s, prom, store
-from runner.scenarios import NS, BadDeploy, Scenario
+from runner.scenarios import NS, BadDeploy, Decoy, NoFault, Scenario
 
-RUNNER_VERSION = "0.2"   # 0.2: bad deploys (step 3.3)
+RUNNER_VERSION = "0.3"   # 0.2: bad deploys (step 3.3); 0.3: decoys + negative tests (step 9.1)
 
 
 def utc(ts: float | None = None) -> datetime:
@@ -103,22 +103,77 @@ class DeployFault:
         return [f"{NS}/replicaset/{rs}"]
 
     def remove(self) -> None:
-        if self.previous_revision is not None:
-            k8s.rollback(self.s.deployment, NS, self.previous_revision)
+        if self.previous_revision is None:
+            return
+        # Pagerless may have rolled it back already (step 9.2 runs with --remediate): rolling back gave the good
+        # ReplicaSet a NEW revision number, so "undo to the previous revision" would fail. Nothing left to do.
+        if k8s.deployment_state(self.s.deployment, NS, self.s.container)["image"] == self.s.good_image:
+            return
+        k8s.rollback(self.s.deployment, NS, self.previous_revision)
 
 
-def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldown: int = 120,
+class NoFaultFault:
+    """Negative test (step 9.1): inject nothing. The alert still fires; the right answer is "none"."""
+
+    def __init__(self, scenario: NoFault, run_id: str):
+        self.record = {"kind": "None"}
+
+    def check_baseline(self) -> None:
+        pass
+
+    def inject(self) -> list[str]:
+        return []
+
+    def remove(self) -> None:
+        pass
+
+
+class DecoyChange:
+    """A harmless change to an innocent service before the fault (step 9.1 red herrings), undone after."""
+
+    def __init__(self, decoy: Decoy):
+        self.d, self.replicas_before = decoy, None
+
+    def apply(self, log=print) -> dict:
+        target = f"deployment/{self.d.deployment}"
+        if self.d.kind == "restart":
+            k8s.kubectl("-n", NS, "rollout", "restart", target)
+        else:
+            self.replicas_before = int(k8s.kubectl("-n", NS, "get", target, "-o", "jsonpath={.spec.replicas}"))
+            k8s.kubectl("-n", NS, "scale", target, f"--replicas={self.d.replicas}")
+        k8s.kubectl("-n", NS, "rollout", "status", target, "--timeout=120s")
+        log(f"   {self.d.describe()}: done at {utc():%H:%M:%S}, waiting {self.d.lead_seconds}s")
+        return {"kind": self.d.kind, "deployment": self.d.deployment, "replicas": self.d.replicas or None,
+                "at": utc(), "lead_seconds": self.d.lead_seconds}
+
+    def undo(self) -> None:
+        if self.d.kind == "scale" and self.replicas_before is not None:
+            k8s.kubectl("-n", NS, "scale", f"deployment/{self.d.deployment}", f"--replicas={self.replicas_before}")
+
+
+def run_scenario(scenario: Scenario | BadDeploy | NoFault, *, jitter_max: int = 30, cooldown: int = 120,
                  observe: int | None = None, on_injected=None, log=print) -> dict:
     """observe: seconds to keep the fault before removing it (default: the scenario's own observe_seconds).
     Chaos Mesh faults with a `duration` still end by themselves when that runs out.
     on_injected(run_id, injected_at): called right after injection (the eval pages the agent from it)."""
     run_id = uuid.uuid4().hex
-    fault = DeployFault(scenario, run_id) if isinstance(scenario, BadDeploy) else ChaosFault(scenario, run_id, observe)
+    if isinstance(scenario, BadDeploy):
+        fault = DeployFault(scenario, run_id)
+    elif isinstance(scenario, NoFault):
+        fault = NoFaultFault(scenario, run_id)
+    else:
+        fault = ChaosFault(scenario, run_id, observe)
+    decoy = DecoyChange(scenario.decoy) if scenario.decoy else None
     log(f"▶ run {run_id[:8]}  scenario={scenario.name}")
 
     before = wait_for_steady_state(log=log)
     fault.check_baseline()
     log(f"   steady state OK: {before}")
+    decoy_record = None
+    if decoy:
+        decoy_record = decoy.apply(log=log)
+        time.sleep(scenario.decoy.lead_seconds)
+        before = wait_for_steady_state(log=log)                  # the decoy itself must not be the incident
     jitter = random.randint(0, jitter_max)
     log(f"   jitter: injecting in {jitter}s")
     time.sleep(jitter)
@@ -134,7 +189,9 @@ def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldo
             "root_cause_component": scenario.root_cause_component,
             "description": scenario.description,
             "expected_symptoms": list(scenario.expected_symptoms),
+            "decoy": scenario.decoy.describe() if scenario.decoy else None,
         },
+        "decoy": decoy_record,
         "chaos": fault.record,
         "steady_state_before": before,
         "timeline": {"planned_at": utc()},
@@ -161,6 +218,8 @@ def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldo
         fault.remove()  # ALWAYS remove the fault
         removed_at = time.time()
         log(f"   fault removed at {utc(removed_at):%H:%M:%S}")
+        if decoy:
+            decoy.undo()                                              # ALWAYS put the decoy back too
 
     after = wait_for_steady_state(log=log)
     recovered_at = time.time()
@@ -181,4 +240,5 @@ def run_scenario(scenario: Scenario | BadDeploy, *, jitter_max: int = 30, cooldo
         f"OOMKilled {cost['oom_killed_pods']}")
     log(f"   cool-down {cooldown}s")
     time.sleep(cooldown)
-    return {"run_id": run_id, "scenario": scenario.name, "impact": cost}
+    return {"run_id": run_id, "scenario": scenario.name, "impact": cost, "injected_at": injected_at,
+            "recovered_at": recovered_at}

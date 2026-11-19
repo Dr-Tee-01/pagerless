@@ -39,6 +39,7 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0033](0033-guardrails.md) | Guardrails: per-action autonomy, one lock, 3/h budget, kill switch, rollback memory in the cluster | Accepted |
 | [0034](0034-verify-revert.md) | Verify & auto-revert: gateway health before/after, undo in the same lock, in-flight record, code playbook | Accepted |
 | [0035](0035-postmortems.md) | Postmortems: on every ended remediation, facts in code, one LLM call, fed to the KB | Accepted |
+| [0036](0036-sre-bench-scenarios.md) | SRE-Bench scenarios: 12 faults + decoys + negatives, fingerprinted | Accepted |
 
 ## Template
 

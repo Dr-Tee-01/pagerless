@@ -182,3 +182,7 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-19 | 8.4 | Postmortem says errors lasted 31 s (really ~2 min) | The LLM read `duration_s` (page → action) as the error duration | Measure customer impact from Prometheus; unambiguous field names; say which is which in the prompt |
 | 2026-11-19 | 8.4 | Impact window points at another incident | `5xx / all` has no points when there are no 5xx (no series) | `(… or vector(0)) / …`; anchor ≤ 60 s from the page |
 | 2026-11-19 | 8.4 | `TypeError: 'str' object is not callable` | A string literal followed by `( … )` in a list: Python calls the string | Add `+` between them |
+| 2026-11-19 | 9.1 | Same scenario, different `not_ready` | A few-second not-ready blip vs 30 s sampling | Measure the duration (`not_ready_seconds`), not the peak |
+| 2026-11-19 | 9.1 | Same partition: 4.3 % vs 8.1 % errors | The share of failing requests depends on the traffic mix (time of the simulated day) | Fingerprint errors as yes/no, not bands around 5 % |
+| 2026-11-19 | 9.1 | `orders` slow in one run only | It's a bystander: only slow if a checkout happens during the fault | Fingerprint only the graded services |
+| 2026-11-19 | 9.1 | `test_plan_covers_every_scenario…` failed after adding scenarios | Hard-coded round size 6 | `len(EVAL_SET)` |

@@ -19,7 +19,7 @@ import sys
 
 from runner import k8s, store
 from runner.run import run_scenario
-from runner.scenarios import DEPLOYS, NS, SCENARIOS, BadDeploy
+from runner.scenarios import DEPLOYS, NS, SCENARIOS, BadDeploy, NoFault
 
 
 def cmd_list(_args) -> None:
@@ -28,13 +28,19 @@ def cmd_list(_args) -> None:
 
 
 def validate_one(s) -> str:
+    decoy = ""
+    if s.decoy:                                     # the innocent target must exist
+        k8s.kubectl("-n", NS, "get", f"deployment/{s.decoy.deployment}", "-o", "name")
+        decoy = f"  + {s.decoy.describe()}"
+    if isinstance(s, NoFault):
+        return "nothing to inject (negative test)" + decoy
     if isinstance(s, BadDeploy):
         # The API server checks the deployment and container exist; the image must be on every node.
         out = k8s.kubectl("-n", NS, "set", "image", f"deployment/{s.deployment}", f"{s.container}={s.image}",
                           "--dry-run=server").strip()
         missing = k8s.nodes_missing_image(s.image)
-        return out + (f"  ⚠️ image not loaded on {missing}" if missing else "  (image on all workers)")
-    return k8s.apply(s.manifest("0" * 32), dry_run=True)
+        return out + (f"  ⚠️ image not loaded on {missing}" if missing else "  (image on all workers)") + decoy
+    return k8s.apply(s.manifest("0" * 32), dry_run=True) + decoy
 
 
 def cmd_validate(_args) -> None:
@@ -105,6 +111,16 @@ def cmd_cleanup(_args) -> None:
             k8s.kubectl("-n", NS, "rollout", "status", f"deployment/{name}", "--timeout=180s")
 
 
+def cmd_bench(a) -> None:
+    from runner import bench
+    if a.bench_cmd == "new":
+        print(bench.new(a.per_scenario, a.seed))
+    elif a.bench_cmd == "run":
+        bench.run(a.id, a.max_runs, spacing=a.spacing, remediate=a.remediate)
+    else:
+        bench.report(a.id)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="python -m runner")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -139,6 +155,28 @@ def main() -> None:
     ie.add_argument("file")
     ie.set_defaults(fn=lambda args: __import__("runner.detect_eval", fromlist=["x"]).evaluate_incidents_file(args.file))
     sub.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
+    bn = sub.add_parser("bench", help="step 9.2: SRE-Bench (new | run | report)")
+    bsub = bn.add_subparsers(dest="bench_cmd", required=True)
+    b1 = bsub.add_parser("new")
+    b1.add_argument("--per-scenario", type=int, default=3)
+    b1.add_argument("--seed", type=int, default=7)
+    b2 = bsub.add_parser("run")
+    b2.add_argument("id")
+    b2.add_argument("--max-runs", type=int, default=12)
+    b2.add_argument("--spacing", type=int, default=780)
+    b2.add_argument("--remediate", choices=["observe", "approve", "auto"])
+    b3 = bsub.add_parser("report")
+    b3.add_argument("id")
+    bn.set_defaults(fn=cmd_bench)
+    rs = sub.add_parser("rescore", help="re-apply the current fingerprint to a saved repro batch")
+    rs.add_argument("file")
+    rs.set_defaults(fn=lambda a: __import__("runner.repro", fromlist=["x"]).rescore(__import__("pathlib").Path(a.file)))
+    rp = sub.add_parser("repro", help="step 9.1: run scenarios N times and compare impact fingerprints (no agent)")
+    rp.add_argument("scenarios", nargs="*", help="default: all")
+    rp.add_argument("--runs", type=int, default=2)
+    rp.add_argument("--cooldown", type=int, default=120)
+    rp.set_defaults(fn=lambda a: __import__("runner.repro", fromlist=["x"]).repro(a.scenarios or list(SCENARIOS),
+                                                                                   a.runs, a.cooldown))
     args = p.parse_args()
     args.fn(args)
 

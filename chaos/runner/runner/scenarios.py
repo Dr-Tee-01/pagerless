@@ -6,20 +6,38 @@ Each Scenario is one exam question for Pagerless:
   - the symptoms we expect (for humans reading the answer key; not given to the agent)
 
 fault_type vocabulary (kept small and stable, so grading can compare exactly):
-  pod_crash | network_latency | network_partition | cpu_saturation | bad_deploy
+  pod_crash | network_latency | network_partition | cpu_saturation | bad_deploy | none
 
-Two kinds of scenario:
+Three kinds of scenario:
   Scenario   a Chaos Mesh object breaks healthy code from the outside (step 3.2)
   BadDeploy  a new RELEASE is rolled out that is itself broken; the fix is a rollback (step 3.3)
+  NoFault    nothing is broken, but an alert fires anyway: the right answer is "none" (step 9.1)
+Any of them can carry a Decoy (step 9.1): a harmless, RECENT change to an innocent service made just
+before the fault, so "blame whatever changed last" gets it wrong (a red herring).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 NS = "shop"
 
 
 def _sel(app: str) -> dict:
     return {"namespaces": [NS], "labelSelectors": {"app": app}}
+
+
+@dataclass(frozen=True)
+class Decoy:
+    """A harmless change to an INNOCENT service, `lead_seconds` before the fault (step 9.1).
+    restart: `kubectl rollout restart` (new pods, same image: shows up in the deploy history and events)
+    scale:   scale to `replicas`, put back after the run (shows up as a ScalingReplicaSet event)"""
+    kind: str                    # restart | scale
+    deployment: str
+    replicas: int = 0
+    lead_seconds: int = 120
+
+    def describe(self) -> str:
+        what = "rollout restart" if self.kind == "restart" else f"scale to {self.replicas}"
+        return f"decoy: {what} of {self.deployment} {self.lead_seconds}s before the fault (innocent)"
 
 
 @dataclass(frozen=True)
@@ -34,6 +52,7 @@ class Scenario:
     fault_seconds: int           # how long the fault lasts (0 = instantaneous, e.g. pod-kill)
     observe_seconds: int         # how long to watch after injection before removing it
     expected_symptoms: tuple[str, ...]
+    decoy: Decoy | None = None
 
     def manifest(self, run_id: str) -> dict:
         """The Chaos Mesh object for one run (unique name per run, labelled so cleanup can find it).
@@ -76,6 +95,23 @@ class BadDeploy:
     fault_type: str = "bad_deploy"
     fault_seconds: int = 0       # it lasts until someone rolls back; the runner does, after observe_seconds
     chaos_kind: str = "Deployment"
+    decoy: Decoy | None = None
+
+
+@dataclass(frozen=True)
+class NoFault:
+    """Negative test (step 9.1): nothing is injected, yet the agent is paged. A good diagnosis says "none"
+    instead of inventing a cause. Optionally after a decoy (a recent, harmless change to blame)."""
+    name: str
+    description: str
+    observe_seconds: int
+    expected_symptoms: tuple[str, ...]
+    decoy: Decoy | None = None
+    fault_type: str = "none"
+    root_cause_service: str = "none"
+    root_cause_component: str = "none"
+    fault_seconds: int = 0
+    chaos_kind: str = "None"
 
 
 SCENARIOS: dict[str, Scenario | BadDeploy] = {s.name: s for s in [
@@ -151,6 +187,29 @@ SCENARIOS: dict[str, Scenario | BadDeploy] = {s.name: s for s in [
         fault_seconds=90, observe_seconds=90,
         expected_symptoms=("one catalog pod ~100% CPU-throttled", "catalog and gateway p95 up", "no errors"),
     ),
+    Scenario(
+        name="delay-cart", fault_type="network_latency",
+        root_cause_service="cart", root_cause_component="network: cart pods (outgoing packets +300 ms)",
+        description="Every packet leaving cart pods is delayed 300 ms (±50) for 2 minutes (step 9.1).",
+        chaos_kind="NetworkChaos",
+        spec={"action": "delay", "mode": "all", "selector": _sel("cart"),
+              "delay": {"latency": "300ms", "jitter": "50ms", "correlation": "25"},
+              "direction": "to", "duration": "120s"},
+        fault_seconds=120, observe_seconds=120,
+        expected_symptoms=("cart and gateway p95 up on cart routes", "catalog unaffected",
+                           "cart's Redis spans look slow although Redis is healthy (trap)"),
+    ),
+    Scenario(
+        name="partition-cart-catalog", fault_type="network_partition",
+        root_cause_service="cart", root_cause_component="network: cart <-> catalog",
+        description="Network between cart and catalog cut in both directions for 60 s (both healthy) (step 9.1).",
+        chaos_kind="NetworkChaos",
+        spec={"action": "partition", "mode": "all", "selector": _sel("cart"), "direction": "both",
+              "target": {"mode": "all", "selector": _sel("catalog")}, "duration": "60s"},
+        fault_seconds=60, observe_seconds=60,
+        expected_symptoms=("add-to-cart fails with 'catalog unavailable' (503)", "product pages fine (gateway → catalog OK)",
+                           "catalog itself healthy: its own metrics show nothing (trap: blame catalog?)"),
+    ),
     BadDeploy(
         name="bad-deploy-catalog-crash", root_cause_service="catalog",
         root_cause_component="release: catalog 0.10.3 needs CATALOG_PRICING_SERVICE_URL, which isn't configured",
@@ -183,5 +242,25 @@ SCENARIOS: dict[str, Scenario | BadDeploy] = {s.name: s for s in [
     ),
 ]}
 
+# Step 9.1: red herrings (a real fault + a recent innocent change) and negative tests (no fault at all).
+_EXTRA = [
+    replace(SCENARIOS["delay-catalog"], name="delay-catalog-after-cart-restart",
+            description="300 ms on catalog's packets, two minutes after an innocent rollout restart of cart.",
+            decoy=Decoy("restart", "cart")),
+    replace(SCENARIOS["partition-cart-redis"], name="partition-cart-redis-after-catalog-scale",
+            description="cart <-> Redis cut, two minutes after catalog was scaled 2 → 3 (innocent).",
+            decoy=Decoy("scale", "catalog", replicas=3)),
+    NoFault(name="no-fault-false-alarm", observe_seconds=120,
+            description="Nothing is wrong; the alert is a false alarm.",
+            expected_symptoms=("all metrics normal", "no errors, no restarts, no recent changes")),
+    NoFault(name="no-fault-after-gateway-restart", observe_seconds=120,
+            description="Nothing is wrong; gateway was restarted (same image) two minutes before the alert.",
+            expected_symptoms=("all metrics normal", "a recent same-image rollout of gateway (harmless)"),
+            decoy=Decoy("restart", "gateway")),
+]
+SCENARIOS.update({s.name: s for s in _EXTRA})
+
 CHAOS: dict[str, Scenario] = {n: s for n, s in SCENARIOS.items() if isinstance(s, Scenario)}
+NEGATIVES: dict[str, NoFault] = {n: s for n, s in SCENARIOS.items() if isinstance(s, NoFault)}
+FAILURES = [n for n, s in SCENARIOS.items() if s.decoy is None and not isinstance(s, NoFault)]   # the 12 faults
 DEPLOYS: dict[str, BadDeploy] = {n: s for n, s in SCENARIOS.items() if isinstance(s, BadDeploy)}

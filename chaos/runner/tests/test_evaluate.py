@@ -3,9 +3,10 @@ from runner.scenarios import SCENARIOS
 
 
 def test_plan_covers_every_scenario_each_round_and_is_reproducible():
-    p = plan(12, seed=1)
-    assert sorted(p[:6]) == sorted(EVAL_SET) and sorted(p[6:]) == sorted(EVAL_SET)
-    assert p == plan(12, seed=1) and len(plan(10, seed=2)) == 10
+    n = len(EVAL_SET)
+    p = plan(2 * n, seed=1)
+    assert sorted(p[:n]) == sorted(EVAL_SET) and sorted(p[n:]) == sorted(EVAL_SET)
+    assert p == plan(2 * n, seed=1) and len(plan(10, seed=2)) == 10
     assert set(EVAL_SET) <= set(SCENARIOS)
 
 
