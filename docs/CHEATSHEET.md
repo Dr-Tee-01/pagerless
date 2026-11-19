@@ -655,3 +655,12 @@ docker compose exec -T redis redis-cli -n 4 GET pagerless:guard:inflight
 docker context ls                                     # which engine runs Docker (here: OrbStack)
 ```
 
+## Postmortems (step 8.4): from `pagerless/`
+```bash
+uv run python -m pagerless.postmortem list                                  # ended remediations, 📝 = written
+uv run python -m pagerless.postmortem write <decision-id> [--report reports/<investigation>.json] [--no-llm] [--no-kb]
+ls -t reports/postmortems/ | head                                           # the Markdown files
+uv run python -c "from pagerless.postmortem.build import impact_window; print(impact_window('<paged ISO>', '<ended ISO>'))"
+uv run python -m pagerless.kb search "<symptoms>"                           # postmortems come back as kind postmortem
+```
+

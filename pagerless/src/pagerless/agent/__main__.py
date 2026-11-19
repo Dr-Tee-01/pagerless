@@ -50,14 +50,17 @@ def main() -> None:
         for x in r.get("ruled_out", []):
             print(f"   ✗ {x}")
         print(f"   fix: {r['suggested_fix']}")
+    REPORTS.mkdir(exist_ok=True)
+    path = Path(args.out) if args.out else REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    path.write_text(json.dumps(inv.to_dict(), indent=1, default=str))      # saved FIRST: the guard links to it
     if args.remediate and inv.report:
+        from pagerless.postmortem import on_end
         from pagerless.remediate.__main__ import _show_decision
         from pagerless.remediate.closed_loop import act_on
         print(f"\n🛠  remediation ({args.remediate} mode):")
-        _show_decision(act_on(inv.report, args.alert, args.remediate, notify=events))
-    REPORTS.mkdir(exist_ok=True)
-    path = Path(args.out) if args.out else REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
-    path.write_text(json.dumps(inv.to_dict(), indent=1, default=str))
+        d = act_on(inv.report, args.alert, args.remediate, notify=events, ref=str(path.resolve()), on_end=on_end)
+        _show_decision(d)
+        path.write_text(json.dumps(inv.to_dict() | {"remediation": d.to_dict()}, indent=1, default=str))
     print(f"\n💾 {path}")
 
 

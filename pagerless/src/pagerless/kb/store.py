@@ -78,8 +78,19 @@ def add_report(investigation: dict) -> str:
     return doc_id
 
 
+def add_postmortem(incident_id: str, alert: str, text: str) -> str:
+    """Step 8.4: a postmortem's short version, as a 'postmortem' chunk (one per incident, replaced if rewritten).
+    Like 'incident' chunks it is Pagerless's own account, never the answer key, and OFF during evals."""
+    doc_id = f"postmortem#{incident_id}"
+    with _client() as m:
+        m[DB]["chunks"].replace_one({"_id": doc_id}, {"_id": doc_id, "kind": "postmortem", "source": "postmortem",
+                                                      "title": f"Postmortem: {alert[:80]}", "text": text,
+                                                      "vector": embed([text])[0].tolist()}, upsert=True)
+    return doc_id
+
+
 def search(query: str, k: int = 3, kinds: tuple[str, ...] | None = None) -> list[dict]:
-    kinds = kinds or tuple(os.getenv("KB_KINDS", "runbook,incident").split(","))
+    kinds = kinds or tuple(os.getenv("KB_KINDS", "runbook,incident,postmortem").split(","))
     with _client() as m:
         docs = list(m[DB]["chunks"].find({"kind": {"$in": list(kinds)}}, {"hash": 0}))
     if not docs:

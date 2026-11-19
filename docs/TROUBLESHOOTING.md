@@ -179,3 +179,6 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-19 | 8.3 | A bad fix stayed live for 8 h | The verifying process died between acting and verifying; state only in memory | In-flight record in Redis; later requests refuse until `remediate resolve` |
 | 2026-11-19 | 8.3 | Rollback memory listed the GOOD image | A deliberate rollback to the bad image recorded the good one as "left" | Rolling back TO an image removes it from memory; fix the annotation with `kubectl annotate --overwrite` |
 | 2026-11-19 | 8.3 | `open -a "Docker Desktop"` → no such app | The engine is OrbStack | `docker context ls` |
+| 2026-11-19 | 8.4 | Postmortem says errors lasted 31 s (really ~2 min) | The LLM read `duration_s` (page → action) as the error duration | Measure customer impact from Prometheus; unambiguous field names; say which is which in the prompt |
+| 2026-11-19 | 8.4 | Impact window points at another incident | `5xx / all` has no points when there are no 5xx (no series) | `(… or vector(0)) / …`; anchor ≤ 60 s from the page |
+| 2026-11-19 | 8.4 | `TypeError: 'str' object is not callable` | A string literal followed by `( … )` in a list: Python calls the string | Add `+` between them |

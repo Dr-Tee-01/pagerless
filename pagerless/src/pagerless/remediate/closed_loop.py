@@ -17,8 +17,8 @@ from pagerless.remediate.playbook import propose
 
 
 def act_on(report: dict, alert: str, mode: str, notify: Callable[[dict], None] | None = None,
-           guard: Guard | None = None) -> Decision:
-    g = guard or Guard(Remediator.as_remediator(), notify=notify)
+           guard: Guard | None = None, ref: str = "", on_end: Callable[[dict], None] | None = None) -> Decision:
+    g = guard or Guard(Remediator.as_remediator(), notify=notify, on_end=on_end)
     svc = report.get("root_cause_service")
     replicas = None
     if svc in DEPLOYMENTS:
@@ -26,5 +26,5 @@ def act_on(report: dict, alert: str, mode: str, notify: Callable[[dict], None] |
     p = propose(report, replicas)
     why = f"{alert} → diagnosis {report.get('fault_type')}/{svc} (confidence {report.get('confidence')})"
     if p.action is None:
-        return g.escalate(svc or "?", p.reason, why=why)
-    return g.request(p.action, p.target, p.args, mode=mode, why=why + f"; playbook: {p.reason}")
+        return g.escalate(svc or "?", p.reason, why=why, ref=ref)
+    return g.request(p.action, p.target, p.args, mode=mode, why=why + f"; playbook: {p.reason}", ref=ref)

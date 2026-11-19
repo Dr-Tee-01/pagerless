@@ -160,7 +160,9 @@ def guard_cmd(a) -> int:
         notify = Publisher()
     except Exception:  # noqa: BLE001 - the live page is optional
         notify = None
-    g = Guard(Remediator.as_remediator(log=print), notify=notify, verify=not getattr(a, "no_verify", False))
+    from pagerless.postmortem import on_end
+    g = Guard(Remediator.as_remediator(log=print), notify=notify, verify=not getattr(a, "no_verify", False),
+              on_end=on_end)
     if a.cmd == "request":
         args = {k: v for k, v in (("replicas", a.replicas), ("to_revision", a.to_revision)) if v is not None}
         d = g.request(a.action, a.target, args, mode=a.mode, why=a.why)
