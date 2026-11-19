@@ -89,23 +89,27 @@ def code_version() -> dict:
     return {"commit": git("rev-parse", "--short=12", "HEAD"), "dirty": bool(dirty)}
 
 
-def run_agent(alert: str, timeout_s: int, log=print) -> dict:
+def run_agent(alert: str, timeout_s: int, log=print, agent_args: tuple[str, ...] = ()) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "investigation.json"
-        cmd = ["uv", "run", "--directory", str(AGENT_DIR), "python", "-m", "pagerless.agent", "--out", str(out), alert]
+        cmd = ["uv", "run", "--directory", str(AGENT_DIR), "python", "-m", "pagerless.agent", "--out", str(out),
+               *agent_args, alert]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
         except subprocess.TimeoutExpired:
             return {"error": f"agent timed out after {timeout_s}s"}
         for line in r.stdout.splitlines():
-            if line.lstrip().startswith(("step ", "📋", "⏹", "❌")):
+            if line.lstrip().startswith(("step ", "📋", "⏹", "❌", "✅", "⏳", "↩️", "🛑", "📣", "🚨")):
                 log(f"      agent: {line.strip()[:200]}")
         if not out.exists():
             return {"error": f"agent exited {r.returncode} without a result: {r.stderr.strip()[-300:]}"}
         return json.loads(out.read_text())
 
 
-def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log=print) -> dict:
+def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log=print,
+            agent_args: tuple[str, ...] = (), on_paged=None) -> dict:
+    """agent_args: extra flags for the agent (step 9.2: --remediate auto). on_paged(): grader-side snapshot
+    taken at the moment of the page (step 9.2: what a "blame the last rollout" baseline would see)."""
     scenario, alert = SCENARIOS[name], ALERTS[EVAL_SET[name]]
     injected = threading.Event()
     info: dict = {}
@@ -133,8 +137,9 @@ def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log
 
     time.sleep(page_after)
     paged_at = time.time()
+    snapshot = on_paged() if on_paged else None
     log(f"   📟 paging the agent: {alert!r}")
-    inv = run_agent(alert, agent_timeout, log=log)
+    inv = run_agent(alert, agent_timeout, log=log, agent_args=agent_args)
     answered_at = time.time()
     th.join()                                                     # fault removed, shop recovered
 
@@ -157,6 +162,9 @@ def one_run(name: str, *, observe: int, page_after: int, agent_timeout: int, log
                    "answered_after_injection_s": round(answered_at - info["injected_at"], 1),
                    "investigation_s": inv.get("duration_s")},
         "investigation": inv,                                       # the full trail, for later evidence grading
+        "at_page": snapshot,
+        "injected_at": info["injected_at"],
+        "recovered_at": (info.get("runner") or {}).get("recovered_at"),
     }
     with store.agent_results_collection() as ar:
         ar.insert_one(dict(result))

@@ -29,17 +29,44 @@ def _app(pod: str) -> str:
     return pod.split("-")[0]
 
 
+GRADED = ("gateway", "cart", "catalog")   # the services the benchmark grades (the agent's vocabulary)
+
+
 def fingerprint(impact: dict) -> dict:
+    """v2 (journal 034). Three changes from v1, each from an artifact seen in the first repro batch:
+      errors: yes/no (>= 0.5 %) instead of none/some/many: the 5 % edge split two scenarios whose share
+              of failing requests depends on the traffic MIX (add-to-cart vs browsing) at that time of day
+      slow:   graded services only: whether bystander `orders` slows depends on a checkout happening
+      not_ready: only together with errors or slowness: a pod not-ready for a few seconds during a
+              restart is caught by the 30 s sampling only sometimes (pod kills, rolling updates)"""
     req, err = impact.get("gateway_requests") or 0, impact.get("gateway_5xx") or 0
     ratio = err / req if req else 0.0
+    errors = ratio >= 0.005
+    slow = sorted(a for a, ms in (impact.get("peak_p95_ms_by_service") or {}).items() if ms >= 500 and a in GRADED)
     return {
-        "errors": "none" if ratio < 0.005 else ("some" if ratio < 0.05 else "many"),
-        "slow": sorted(a for a, ms in (impact.get("peak_p95_ms_by_service") or {}).items() if ms >= 500),
-        "not_ready": (impact.get("peak_pods_not_ready") or 0) > 0,
+        "errors": errors,
+        "slow": slow,
+        # v3: the measured duration when the run has it (>= 30 s = at least 2 samples); v2 rule for older runs
+        "not_ready": (impact["not_ready_seconds"] >= 30) if "not_ready_seconds" in impact
+                     else (impact.get("peak_pods_not_ready") or 0) > 0 and (errors or bool(slow)),
         "restarts": bool(impact.get("container_restarts_by_pod")),
         "oom": bool(impact.get("oom_killed_pods")),
         "throttled": sorted({_app(p) for p, pct in (impact.get("peak_cpu_throttled_pct_by_pod") or {}).items() if pct > 50}),
     }
+
+
+def rescore(path: Path, log=print) -> list[dict]:
+    """Re-apply the CURRENT fingerprint to a saved batch (impacts are stored raw: no re-run needed)."""
+    out = []
+    for o in json.loads(path.read_text()):
+        prints = [fingerprint(i) for i in o["impacts"]]
+        ok, diffs = compare(prints)
+        out.append({"scenario": o["scenario"], "v1": o["reproducible"], "v1_differs": o["differs_in"],
+                    "v2": ok, "v2_differs": diffs, "fingerprint": prints[0]})
+        log(f"  {o['scenario']:<42} v1 {'✅' if o['reproducible'] else '❌ ' + ','.join(o['differs_in']):<16} "
+            f"v2 {'✅' if ok else '❌ ' + ','.join(diffs)}")
+    log(f"\nv1 {sum(o['v1'] for o in out)}/{len(out)} · v2 {sum(o['v2'] for o in out)}/{len(out)} reproducible")
+    return out
 
 
 def compare(prints: list[dict]) -> tuple[bool, list[str]]:

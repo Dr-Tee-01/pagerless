@@ -154,8 +154,16 @@ def test_fingerprints_ignore_noise_but_not_failure_modes():
             "peak_pods_not_ready": 0, "container_restarts_by_pod": {}, "oom_killed_pods": [],
             "peak_cpu_throttled_pct_by_pod": {"catalog-abc-1": 12}}
     a = fingerprint(base)
-    assert a == {"errors": "none", "slow": ["catalog"], "not_ready": False, "restarts": False, "oom": False, "throttled": []}
-    noisy = fingerprint(base | {"gateway_5xx": 2, "peak_p95_ms_by_service": {"gateway": 55, "catalog": 1200}})
-    assert compare([a, noisy]) == (True, [])
+    assert a == {"errors": False, "slow": ["catalog"], "not_ready": False, "restarts": False, "oom": False, "throttled": []}
+    noisy = fingerprint(base | {"gateway_5xx": 2, "peak_p95_ms_by_service": {"gateway": 55, "catalog": 1200, "orders": 900}})
+    assert compare([a, noisy]) == (True, [])                                   # orders is a bystander
     other = fingerprint(base | {"gateway_5xx": 300, "peak_pods_not_ready": 2})
     assert compare([a, other]) == (False, ["errors", "not_ready"])
+    # journal 034: 4.3 % vs 8.1 % errors is the same failure; a 3-second not-ready blip without impact isn't one
+    quiet = base | {"peak_p95_ms_by_service": {}}
+    assert compare([fingerprint(quiet | {"gateway_5xx": 43}), fingerprint(quiet | {"gateway_5xx": 81})]) == (True, [])
+    assert compare([fingerprint(quiet), fingerprint(quiet | {"peak_pods_not_ready": 1})]) == (True, [])
+    # v3: measured duration wins when present: a 15 s blip during a rollout with errors isn't "not ready"
+    loud = base | {"gateway_5xx": 300, "peak_pods_not_ready": 1}
+    assert compare([fingerprint(loud | {"not_ready_seconds": 0}), fingerprint(loud | {"not_ready_seconds": 15})]) == (True, [])
+    assert fingerprint(loud | {"not_ready_seconds": 60})["not_ready"]

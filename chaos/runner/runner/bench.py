@@ -1,0 +1,288 @@
+"""SRE-Bench (step 9.2, ADR-0037): many graded runs, resumable across days, scored against baselines.
+
+    uv run python -m runner bench new --per-scenario 3 --seed 7           → a bench id + its fixed plan
+    uv run python -m runner bench run <id> --max-runs 12 [--remediate auto]   (a day's batch; free LLM quota)
+    uv run python -m runner bench report <id>                             → docs/bench/<id>.md + charts
+
+Each run is one eval run (evaluate.one_run: inject → page after 45 s → agent in its own process → grade),
+plus, grader-side and costing no LLM calls:
+  - at the page: a snapshot of every Deployment's last rollout (for the "blame the last rollout" baseline)
+  - with --remediate: the agent's remediation decision (did it fix it, when → MTTR)
+At report time:
+  - the correlator over the whole bench period → MTTD (fault → first incident) and top-1/top-3 suspects
+  - baselines: "last rollout" and "always the most common answer", graded exactly like the agent
+  - 95 % Wilson intervals: with 48 runs, one run is 2 points; the interval says how sure we can be
+The plan is fixed at creation (seeded), so a batch interrupted or spread over days measures the same exam.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import subprocess
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from runner import k8s, store
+from runner.evaluate import ALERTS, EVAL_SET, REPO, code_version, grade, one_run, prompt_version
+from runner.scenarios import NS, SCENARIOS
+
+LOOKBACK_S = 30 * 60          # the "last rollout" baseline only blames changes in the last 30 min
+CORE = ("gateway", "cart", "catalog")
+
+
+# ---------- plan ----------
+def plan(names: list[str], per: int, seed: int) -> list[str]:
+    """Every scenario once per round, rounds shuffled with the seed: interrupted benches stay balanced."""
+    rng, out = random.Random(seed), []
+    for _ in range(per):
+        rnd = list(names)
+        rng.shuffle(rnd)
+        out += rnd
+    return out
+
+
+def new(per: int, seed: int, names: list[str] | None = None) -> str:
+    names = names or list(EVAL_SET)
+    bench_id = f"bench-{datetime.now(timezone.utc):%Y%m%d-%H%M}-s{seed}"
+    with store.collection("bench") as b:
+        b.insert_one({"_id": bench_id, "run_id": bench_id,       # store.collection() indexes run_id as unique
+                      "plan": plan(names, per, seed), "per": per, "seed": seed,
+                      "created": datetime.now(timezone.utc), "code": code_version(), "prompt": prompt_version()})
+    return bench_id
+
+
+def done_indexes(bench_id: str) -> set[int]:
+    with store.agent_results_collection() as ar:
+        return {d["bench"]["index"] for d in ar.find({"bench.id": bench_id}, {"bench": 1})}
+
+
+# ---------- the "blame the last rollout" baseline: what it would see at the page ----------
+def last_rollouts() -> dict:
+    deps = json.loads(k8s.kubectl("-n", NS, "get", "deploy", "-o", "json"))["items"]
+    out = {}
+    for d in deps:
+        cond = {c["type"]: c for c in d.get("status", {}).get("conditions", [])}.get("Progressing", {})
+        out[d["metadata"]["name"]] = cond.get("lastUpdateTime")
+    return {"at": time.time(), "last_rollout": out}
+
+
+def last_rollout_answer(snapshot: dict | None) -> dict:
+    if not snapshot:
+        return {"fault_type": "unknown", "root_cause_service": "unknown"}
+    recent = []
+    for name, ts in snapshot["last_rollout"].items():
+        if ts:
+            t = datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+            if snapshot["at"] - LOOKBACK_S <= t <= snapshot["at"]:
+                recent.append((t, name))
+    if not recent:
+        return {"fault_type": "none", "root_cause_service": "none"}
+    name = max(recent)[1]
+    return {"fault_type": "bad_deploy", "root_cause_service": name if name in CORE else "unknown"}
+
+
+# ---------- run ----------
+def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | None = None, log=print) -> int:
+    with store.collection("bench") as b:
+        bench = b.find_one({"_id": bench_id})
+    todo = [(i, n) for i, n in enumerate(bench["plan"]) if i not in done_indexes(bench_id)][:max_runs]
+    code = code_version()
+    log(f"{bench_id}: {len(todo)} runs this batch, {len(bench['plan']) - len(done_indexes(bench_id))} left; "
+        f"prompt {prompt_version()}, code {code}, remediate {remediate}")
+    if code["dirty"]:
+        log("   ⚠️ runner/agent code has uncommitted edits: run benches from a clean worktree (journal 019)")
+    for k, (i, name) in enumerate(todo):
+        if k:
+            log(f"   spacing {spacing}s")
+            time.sleep(spacing)
+        log(f"▶ [{i + 1}/{len(bench['plan'])}] {name}")
+        args = ("--remediate", remediate) if remediate else ()
+        r = one_run(name, observe=300, page_after=45, agent_timeout=600, log=log, agent_args=args,
+                    on_paged=last_rollouts)
+        if "run_id" in r:
+            with store.agent_results_collection() as ar:
+                ar.update_one({"run_id": r["run_id"]}, {"$set": {"bench": {"id": bench_id, "index": i,
+                                                                           "remediate": remediate}}})
+    return len(todo)
+
+
+# ---------- report ----------
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return (max(0.0, c - h), min(1.0, c + h))
+
+
+def kind(name: str) -> str:
+    s = SCENARIOS[name]
+    if s.fault_type == "none":
+        return "negative"
+    return "red herring" if s.decoy else "failure"
+
+
+def correlate(start: float, end: float, log=print) -> list[dict]:
+    """The step 6.4 correlator over the bench period (pagerless side, no LLM): incidents with ranked suspects."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "inc.json"
+        cmd = ["uv", "run", "--directory", str(REPO / "pagerless"), "python", "-m", "pagerless.correlator", "run",
+               "--from", datetime.fromtimestamp(start, timezone.utc).isoformat(),
+               "--to", datetime.fromtimestamp(end, timezone.utc).isoformat(), "--out", str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+        if not out.exists():
+            log(f"   ⚠️ correlator failed: {r.stderr.strip()[-300:]}")
+            return []
+        return json.loads(out.read_text())["incidents"]
+
+
+def score(results: list[dict], incidents: list[dict] | None) -> dict:
+    """Pure function (tested): per run → agent / baselines / correlator grades, MTTD, time to diagnosis, MTTR."""
+    truths = [(r["truth"]["fault_type"], r["truth"]["root_cause_service"]) for r in results]
+    common = max(set(t for t in truths if t[0] != "none"), key=truths.count) if truths else ("none", "none")
+    rows = []
+    for r in results:
+        t = r["truth"]
+        inj = r.get("injected_at")
+        row = {"scenario": r["scenario"], "kind": kind(r["scenario"]), "truth": f"{t['fault_type']}/{t['root_cause_service']}",
+               "agent": r["grade"]["both"], "agent_service": r["grade"]["root_cause_service"],
+               "answer": f"{r['answer'].get('fault_type')}/{r['answer'].get('root_cause_service')}",
+               "baseline_last_rollout": grade(t, last_rollout_answer(r.get("at_page")))["both"],
+               "baseline_common": grade(t, {"fault_type": common[0], "root_cause_service": common[1]})["both"],
+               "time_to_diagnosis_s": (r.get("timing") or {}).get("answered_after_injection_s"),
+               "mttd_s": None, "corr_top1": None, "corr_top3": None, "remediation": None, "mttr_s": None}
+        if incidents is not None and inj and t["fault_type"] != "none":
+            end = r.get("recovered_at") or inj + 400
+            hits = sorted((i for i in incidents if i["start"] <= end and i["end"] >= inj), key=lambda i: i["start"])
+            if hits:
+                row["mttd_s"] = round(max(0.0, hits[0]["start"] - inj), 1)
+                ranked = [s for s, _ in hits[0].get("suspects", [])]
+                owner = hits[0].get("top_service")
+                row["corr_top1"] = owner == t["root_cause_service"]
+                row["corr_top3"] = t["root_cause_service"] in ranked[:3] or row["corr_top1"]
+            else:
+                row["corr_top1"] = row["corr_top3"] = False
+        rem = (r.get("investigation") or {}).get("remediation")
+        if rem:
+            row["remediation"] = rem.get("outcome")
+            if rem.get("outcome") == "done" and rem.get("ended") and inj:
+                row["mttr_s"] = round(datetime.fromisoformat(rem["ended"]).timestamp() - inj, 1)
+        rows.append(row)
+    return {"rows": rows, "common_answer": "/".join(common)}
+
+
+def summarise(rows: list[dict]) -> dict:
+    def acc(key, sel=lambda r: True):
+        xs = [r[key] for r in rows if sel(r) and r[key] is not None]
+        k, n = sum(map(bool, xs)), len(xs)
+        lo, hi = wilson(k, n)
+        return {"k": k, "n": n, "pct": round(100 * k / n) if n else None, "ci": [round(100 * lo), round(100 * hi)]}
+
+    def median(key):
+        xs = sorted(r[key] for r in rows if r[key] is not None)
+        return xs[len(xs) // 2] if xs else None
+
+    out = {"all": {m: acc(m) for m in ("agent", "baseline_last_rollout", "baseline_common", "corr_top1", "corr_top3")}}
+    for k in ("failure", "red herring", "negative"):
+        out[k] = {m: acc(m, lambda r, k=k: r["kind"] == k) for m in ("agent", "baseline_last_rollout", "baseline_common")}
+    out["median_time_to_diagnosis_s"] = median("time_to_diagnosis_s")
+    out["median_mttd_s"] = median("mttd_s")
+    out["median_mttr_s"] = median("mttr_s")
+    out["remediations"] = {o: sum(r["remediation"] == o for r in rows) for o in {r["remediation"] for r in rows} if o}
+    return out
+
+
+def chart(summary: dict, rows: list[dict], out: Path) -> list[str]:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    files = []
+    groups = ["failure", "red herring", "negative"]
+    who = [("agent", "Pagerless agent"), ("baseline_last_rollout", "blame last rollout"), ("baseline_common", "always most common")]
+    fig, ax = plt.subplots(figsize=(7.5, 3.6))
+    w = 0.26
+    for j, (key, label) in enumerate(who):
+        vals = [summary[g][key]["pct"] or 0 for g in groups]
+        lo = [v - summary[g][key]["ci"][0] for g, v in zip(groups, vals)]
+        hi = [summary[g][key]["ci"][1] - v for g, v in zip(groups, vals)]
+        ax.bar([i + (j - 1) * w for i in range(len(groups))], vals, w, yerr=[lo, hi], capsize=3, label=label)
+    ax.set_xticks(range(len(groups)), [f"{g}\n(n={summary[g]['agent']['n']})" for g in groups])
+    ax.set_ylabel("root cause right (%)")
+    ax.set_ylim(0, 105)
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title("SRE-Bench: accuracy with 95 % intervals")
+    fig.tight_layout()
+    fig.savefig(out / "accuracy.png", dpi=140)
+    files.append("accuracy.png")
+    plt.close(fig)
+
+    by = {}
+    for r in rows:
+        by.setdefault(r["scenario"], []).append(r["agent"])
+    names = sorted(by, key=lambda n: (kind(n), n))
+    fig, ax = plt.subplots(figsize=(7.5, 0.32 * len(names) + 1))
+    ax.barh(range(len(names)), [100 * sum(by[n]) / len(by[n]) for n in names])
+    ax.set_yticks(range(len(names)), [f"{n} ({sum(by[n])}/{len(by[n])})" for n in names], fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("agent right (%)")
+    ax.set_title("Per scenario")
+    fig.tight_layout()
+    fig.savefig(out / "per-scenario.png", dpi=140)
+    files.append("per-scenario.png")
+    plt.close(fig)
+    return files
+
+
+def report(bench_id: str, log=print) -> Path:
+    with store.agent_results_collection() as ar:
+        results = list(ar.find({"bench.id": bench_id}, sort=[("bench.index", 1)]))
+    if not results:
+        raise SystemExit(f"no results for {bench_id}")
+    start = min(r["injected_at"] for r in results if r.get("injected_at")) - 300
+    end = max((r.get("recovered_at") or r["injected_at"] + 400) for r in results if r.get("injected_at")) + 300
+    log(f"correlating {datetime.fromtimestamp(start, timezone.utc):%H:%M} → {datetime.fromtimestamp(end, timezone.utc):%H:%M} …")
+    incidents = correlate(start, end, log=log)
+    sc = score(results, incidents)
+    sm = summarise(sc["rows"])
+    out = REPO / "docs" / "bench" / bench_id
+    out.mkdir(parents=True, exist_ok=True)
+    pics = chart(sm, sc["rows"], out)
+    fmt = lambda a: f"{a['k']}/{a['n']} = **{a['pct']} %** (95 %: {a['ci'][0]}–{a['ci'][1]} %)" if a["n"] else "—"  # noqa: E731
+    lines = [f"# SRE-Bench report: `{bench_id}`", "",
+             f"{len(results)} graded runs · prompts {sorted({r['agent']['prompt_version'] for r in results})} · "
+             f"models {sorted({m for r in results for m in (r['agent'].get('models') or [])})} · "
+             f"remediation {sorted({str((r.get('bench') or {}).get('remediate')) for r in results})}", "",
+             "## Root cause (fault type AND service right)", "| | Pagerless agent | Blame last rollout | Always most common |",
+             "|---|---|---|---|"]
+    for g in ("failure", "red herring", "negative"):
+        lines.append(f"| {g} | {fmt(sm[g]['agent'])} | {fmt(sm[g]['baseline_last_rollout'])} | {fmt(sm[g]['baseline_common'])} |")
+    lines.append(f"| **all** | {fmt(sm['all']['agent'])} | {fmt(sm['all']['baseline_last_rollout'])} | "
+                 f"{fmt(sm['all']['baseline_common'])} |")
+    lines += ["", f"*Always most common* = always answers `{sc['common_answer']}`.", "",
+              "## Detection and repair", f"- Correlator suspects (service only): top-1 {fmt(sm['all']['corr_top1'])}, "
+              f"top-3 {fmt(sm['all']['corr_top3'])}",
+              f"- Median MTTD (fault → first incident): **{sm['median_mttd_s']} s**",
+              f"- Median time to diagnosis (fault → agent's report; the page comes 45 s after the fault): "
+              f"**{sm['median_time_to_diagnosis_s']} s**",
+              f"- Remediation outcomes: {sm['remediations'] or 'none (run without --remediate)'}; "
+              f"median MTTR where Pagerless fixed it: **{sm['median_mttr_s']} s**", ""]
+    lines += [f"![{p}]({p})" for p in pics]
+    lines += ["", "## Every run", "| # | scenario | kind | truth | agent answer | ✓ | last-rollout ✓ | MTTD s | remediation |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for i, (r, row) in enumerate(zip(results, sc["rows"]), 1):
+        lines.append(f"| {i} | {row['scenario']} | {row['kind']} | {row['truth']} | {row['answer']} | "
+                     f"{'✅' if row['agent'] else '❌'} | {'✅' if row['baseline_last_rollout'] else '❌'} | "
+                     f"{row['mttd_s'] if row['mttd_s'] is not None else '—'} | {row['remediation'] or '—'} |")
+    path = out / "README.md"
+    path.write_text("\n".join(lines) + "\n")
+    (out / "summary.json").write_text(json.dumps({"summary": sm, "rows": sc["rows"]}, indent=1, default=str))
+    log(f"📄 {path}")
+    return path

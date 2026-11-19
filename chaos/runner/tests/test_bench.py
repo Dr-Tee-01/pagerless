@@ -1,0 +1,68 @@
+"""SRE-Bench scoring (step 9.2): pure functions, no cluster, no LLM."""
+
+from datetime import datetime, timezone
+
+from runner.bench import chart, last_rollout_answer, plan, score, summarise, wilson
+
+
+def test_plan_is_seeded_and_balanced_per_round():
+    p = plan(["a", "b", "c"], 3, seed=7)
+    assert p == plan(["a", "b", "c"], 3, seed=7) and len(p) == 9
+    for i in range(3):
+        assert sorted(p[3 * i:3 * i + 3]) == ["a", "b", "c"]
+
+
+def test_wilson_intervals():
+    lo, hi = wilson(8, 10)
+    assert 0.48 < lo < 0.50 and 0.94 < hi < 0.95          # 8/10: anywhere from ~49 % to ~94 %
+    assert wilson(0, 0) == (0.0, 0.0)
+    assert wilson(48, 48)[1] > 0.999999 and wilson(48, 48)[0] > 0.92   # even 48/48 isn't "100 % certain"
+
+
+def iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def test_last_rollout_baseline_blames_the_most_recent_change_in_30_min():
+    now = 1_800_000_000.0
+    snap = {"at": now, "last_rollout": {"cart": iso(now - 120), "catalog": iso(now - 600), "gateway": iso(now - 7200)}}
+    assert last_rollout_answer(snap) == {"fault_type": "bad_deploy", "root_cause_service": "cart"}
+    old = {"at": now, "last_rollout": {"cart": iso(now - 3600)}}
+    assert last_rollout_answer(old) == {"fault_type": "none", "root_cause_service": "none"}
+    assert last_rollout_answer({"at": now, "last_rollout": {"orders": iso(now - 60)}})["root_cause_service"] == "unknown"
+
+
+def result(scenario, truth, answer, ok, inj=1000.0, snap=None, remediation=None):
+    from runner.evaluate import grade
+    t = dict(zip(("fault_type", "root_cause_service"), truth.split("/")))
+    a = dict(zip(("fault_type", "root_cause_service"), answer.split("/")))
+    return {"scenario": scenario, "truth": t, "answer": a, "grade": grade(t, a), "injected_at": inj,
+            "recovered_at": inj + 200, "at_page": snap, "timing": {"answered_after_injection_s": 90},
+            "investigation": {"remediation": remediation} if remediation else {}}
+
+
+def test_score_grades_agent_baselines_correlator_and_mttr():
+    snap = {"at": 1045.0, "last_rollout": {"cart": iso(1045.0 - 100)}}       # the decoy: cart restarted
+    rs = [result("delay-catalog-after-cart-restart", "network_latency/catalog", "network_latency/catalog", True, snap=snap),
+          result("bad-deploy-catalog-errors", "bad_deploy/catalog", "bad_deploy/catalog", True, inj=5000.0,
+                 snap={"at": 5045.0, "last_rollout": {"catalog": iso(5000.0)}},
+                 remediation={"outcome": "done", "ended": datetime.fromtimestamp(5180.0, timezone.utc).isoformat()}),
+          result("no-fault-false-alarm", "none/none", "bad_deploy/catalog", False, inj=9000.0)]
+    incidents = [{"start": 1030.0, "end": 1300.0, "suspects": [["cart", 3], ["catalog", 2]], "top_service": "cart"},
+                 {"start": 5020.0, "end": 5300.0, "suspects": [["catalog", 5]], "top_service": "catalog"}]
+    sc = score(rs, incidents)
+    r0, r1, r2 = sc["rows"]
+    assert r0["agent"] and not r0["baseline_last_rollout"]                    # the baseline fell for the decoy
+    assert (r0["corr_top1"], r0["corr_top3"], r0["mttd_s"]) == (False, True, 30.0)
+    assert r1["baseline_last_rollout"] and r1["mttr_s"] == 180.0 and r1["remediation"] == "done"
+    assert r2["kind"] == "negative" and not r2["agent"] and r2["mttd_s"] is None
+    sm = summarise(sc["rows"])
+    assert sm["all"]["agent"]["k"] == 2 and sm["negative"]["agent"]["n"] == 1 and sm["median_mttr_s"] == 180.0
+    assert sm["all"]["corr_top3"] == {"k": 2, "n": 2, "pct": 100, "ci": sm["all"]["corr_top3"]["ci"]}
+
+
+def test_charts_are_written(tmp_path):
+    rows = score([result("delay-catalog", "network_latency/catalog", "network_latency/catalog", True),
+                  result("no-fault-false-alarm", "none/none", "none/none", True)], None)["rows"]
+    assert chart(summarise(rows), rows, tmp_path) == ["accuracy.png", "per-scenario.png"]
+    assert (tmp_path / "accuracy.png").stat().st_size > 5000

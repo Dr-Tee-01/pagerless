@@ -72,6 +72,9 @@ def impact(start: float, end: float) -> dict:
             f'/ clamp_min(sum by (pod) (rate(container_cpu_cfs_periods_total{{namespace="shop",container!=""}}[1m])), 1e-9))[{w}:15s]) > 5',
             ("pod",), end),
         "peak_pods_not_ready": int(scalar(f'max_over_time(({NOT_READY})[{w}:15s])', end)),
+        # Step 9.1: HOW LONG some shop pod was not ready (15 s samples): a few-second blip during a rolling
+        # update is caught by the sampling only sometimes; an outage lasts many samples.
+        "not_ready_seconds": 15 * int(scalar(f'count_over_time((({NOT_READY}) > 0)[{w}:15s]) or vector(0)', end)),
         # Step 3.3 (bad deploys): crashes and OOM kills, per pod
         "container_restarts_by_pod": by_label(
             f'sum by (pod) (increase(kube_pod_container_status_restarts_total{{namespace="shop"}}[{w}])) > 0', ("pod",), end),

@@ -103,8 +103,13 @@ class DeployFault:
         return [f"{NS}/replicaset/{rs}"]
 
     def remove(self) -> None:
-        if self.previous_revision is not None:
-            k8s.rollback(self.s.deployment, NS, self.previous_revision)
+        if self.previous_revision is None:
+            return
+        # Pagerless may have rolled it back already (step 9.2 runs with --remediate): rolling back gave the good
+        # ReplicaSet a NEW revision number, so "undo to the previous revision" would fail. Nothing left to do.
+        if k8s.deployment_state(self.s.deployment, NS, self.s.container)["image"] == self.s.good_image:
+            return
+        k8s.rollback(self.s.deployment, NS, self.previous_revision)
 
 
 class NoFaultFault:
@@ -235,4 +240,5 @@ def run_scenario(scenario: Scenario | BadDeploy | NoFault, *, jitter_max: int = 
         f"OOMKilled {cost['oom_killed_pods']}")
     log(f"   cool-down {cooldown}s")
     time.sleep(cooldown)
-    return {"run_id": run_id, "scenario": scenario.name, "impact": cost}
+    return {"run_id": run_id, "scenario": scenario.name, "impact": cost, "injected_at": injected_at,
+            "recovered_at": recovered_at}
