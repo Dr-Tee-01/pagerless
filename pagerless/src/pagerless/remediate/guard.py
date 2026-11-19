@@ -45,6 +45,7 @@ P = "pagerless:guard:"
 PAUSED, LOCK, BUDGET, PENDING, ESCALATIONS = P + "paused", P + "lock", P + "actions", P + "pending:", P + "escalations"
 INFLIGHT = P + "inflight"   # an action that started but wasn't verified yet; survives a dying process (journal 032)
 MAX_PER_HOUR, TARGET_COOLDOWN_S, LOCK_TTL_MS, PENDING_TTL_S = 3, 600, 10 * 60 * 1000, 30 * 60
+ENDINGS = ("done", "reverted", "failed")   # outcomes that end an incident's remediation (step 8.4)
 SETTLE_S = 60        # step 8.3: wait this long after an action, then judge the next 60 s of health
 AUDIT = Path(__file__).resolve().parents[3] / "reports" / "guard.jsonl"
 
@@ -82,7 +83,9 @@ class Decision:
     plan: dict = field(default_factory=dict)
     result: dict = field(default_factory=dict)
     why: str = ""                           # who/what asked (the alert or incident), for the audit trail
+    ref: str = ""                           # the investigation report this came from (step 8.4: postmortems)
     at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    ended: str = ""                         # when this decision reached its current outcome
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -120,8 +123,9 @@ class Guard:
     def __init__(self, remediator: Remediator | None, r: redis.Redis | None = None, audit: Path | None = AUDIT,
                  notify: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.time,
                  verify: bool = True, health: Callable[[], dict] | None = None, settle_s: float = SETTLE_S,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, on_end: Callable[[dict], None] | None = None):
         self.rem = remediator
+        self.on_end = on_end
         self.verify, self.health, self.settle_s, self.sleep = verify, health or snapshot, settle_s, sleep
         self.r = r or redis.Redis.from_url(url(), socket_timeout=2, decode_responses=True)
         self.audit, self.notify, self.clock = audit, notify, clock
@@ -136,10 +140,10 @@ class Guard:
 
     # ---------- the main entry ----------
     def request(self, action: str, target: str, args: dict | None = None, mode: str = "approve",
-                why: str = "") -> Decision:
+                why: str = "", ref: str = "") -> Decision:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
-        d = Decision(uuid.uuid4().hex[:8], action, target, dict(args or {}), mode, why=why)
+        d = Decision(uuid.uuid4().hex[:8], action, target, dict(args or {}), mode, why=why, ref=ref)
         if (paused := self.r.get(PAUSED)) is not None:
             return self._refuse(d, f"remediation is paused (kill switch: {paused})")
         if (stale := self.unverified()) is not None:
@@ -195,10 +199,10 @@ class Guard:
         d.reasons.append(f"denied by {by}")
         return self._record(d)
 
-    def escalate(self, target: str, reason: str, why: str = "") -> Decision:
+    def escalate(self, target: str, reason: str, why: str = "", ref: str = "") -> Decision:
         """No automatic action fits (step 8.3 playbook): tell a human, change nothing."""
         d = Decision(uuid.uuid4().hex[:8], "none", target, {}, "observe", outcome="escalated", needs="human",
-                     reasons=[reason], why=why)
+                     reasons=[reason], why=why, ref=ref)
         return self._record(d, escalate=True)
 
     def pending(self) -> list[dict]:
@@ -300,6 +304,7 @@ class Guard:
         return self._record(d, escalate=True)
 
     def _record(self, d: Decision, escalate: bool = False) -> Decision:
+        d.ended = datetime.now(timezone.utc).isoformat(timespec="seconds")
         rec = d.to_dict()
         if escalate:
             self.r.lpush(ESCALATIONS, json.dumps(rec))
@@ -313,4 +318,9 @@ class Guard:
                 self.notify({"kind": "guard", "t": time.time(), "escalated": escalate, **rec})
             except Exception:  # noqa: BLE001 - a broken notifier must never change a decision
                 pass
+        if self.on_end and d.outcome in ENDINGS:                     # step 8.4: an incident ended → postmortem
+            try:
+                self.on_end(rec)
+            except Exception as e:  # noqa: BLE001 - writing a postmortem must never change a decision
+                print(f"   ⚠️ postmortem not written: {type(e).__name__}: {e}")
         return d

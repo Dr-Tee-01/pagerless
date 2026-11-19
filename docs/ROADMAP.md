@@ -17,7 +17,7 @@ Tick the box when a step is done and link its journal entry.
 | M2 ✅ | **You can see everything** | Grafana dashboards with metrics, logs and traces for every request | 2 |
 | M3 ✅ | **🎯 MVP: AI explains what broke** (reached 2026-11-18, 7/10) | Inject a failure → the agent writes a correct root-cause report | 4 |
 | M4 ✅ | **Detects on its own** (reached 2026-11-18: 7/9 faults, 360 alerts → 9 incidents) | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
-| M5 | **Fixes itself, safely** | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
+| M5 ✅ | **Fixes itself, safely** (reached 2026-11-19: bad release → diagnosis → verified rollback; a bad fix auto-reverted in 84 s) | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
 | M6 | **Proven with numbers** | SRE-Bench: MTTD, MTTR, root-cause accuracy across 200 injected failures | 9 |
 | M7 | **Portfolio-ready** | README with charts, demo video, blog post | 10 |
 
@@ -99,7 +99,7 @@ Tick the box when a step is done and link its journal entry.
 | ✅ | **8.1 Remediator** | Least privilege, RBAC for write actions | Allow-listed actions: rollback, restart, scale, drain | Agent can only do those 4 things (verified) |
 | ✅ | **8.2 Guardrails** | Distributed locks, rate limits, blast radius, autonomy levels | Redis locks, action budget, `observe/approve/auto` modes | Unsafe actions are refused and escalated |
 | ✅ | **8.3 Verify & auto-revert** | Closed-loop control, health verification | Check health after each action; undo if worse | A deliberately bad fix gets auto-reverted |
-| ⬜ | **8.4 Postmortems** | Blameless postmortems, incident timelines | Auto-written postmortem stored + fed back to RAG | Postmortem generated for every resolved incident |
+| ✅ | **8.4 Postmortems** | Blameless postmortems, incident timelines | Auto-written postmortem stored + fed back to RAG | Postmortem generated for every resolved incident |
 
 ## Phase 9 — SRE-Bench *(week 12)* → **M6**
 
