@@ -18,7 +18,7 @@ uv run pytest -q                                   # tests (cluster dry-run test
 ```
 
 Needs: the kind cluster up (`./scripts/k8s-up.sh`), Prometheus on `localhost:8009`, shoppers running.
-The answer key is reached via `kubectl port-forward pod/mongo-0 27018:27017` (opened and closed by the runner).
+The answer key is reached via `kubectl port-forward pod/mongo-0 27028:27017` (opened and closed by the runner).
 **Never give the Pagerless agent access to `sre_bench`**, to `chaos-mesh.org` objects, or to `pods/exec`
 (the bad releases carry `BUILD_VARIANT` in their environment).
 

@@ -5,7 +5,7 @@ Why not $vectorSearch: our MongoDB 8.0 Community has no vector index (Atlas, or 
 hundred chunks, a brute-force dot product over a numpy matrix takes well under a millisecond.
 
 SAFETY: the agent's process must never reach the answer key (sre_bench, in the cluster's MongoDB,
-port-forwarded on 27018). This client only accepts database `pagerless_kb` on the LOCAL compose MongoDB.
+port-forwarded on 27028, formerly 27018). This client only accepts database `pagerless_kb` on the LOCAL compose MongoDB.
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ RUNBOOKS = Path(__file__).resolve().parents[3] / "runbooks"
 
 def _client() -> MongoClient:
     url = os.getenv("KB_MONGO_URL", "mongodb://localhost:27017")
-    if ":27018" in url or "sre_bench" in url:
-        raise PermissionError("the knowledge base must not use the answer key's MongoDB (27018 / sre_bench)")
+    if ":27018" in url or ":27028" in url or "sre_bench" in url:
+        raise PermissionError("the knowledge base must not use the answer key's MongoDB (27028, formerly 27018 / sre_bench)")
     return MongoClient(url, serverSelectionTimeoutMS=2000)
 
 

@@ -114,3 +114,18 @@ def test_wait_calm_waits_for_a_quiet_machine_and_gives_up(monkeypatch):
     assert bench.wait_calm(log=lambda m: None, sleep=lambda s: None) == 5.9
     monkeypatch.setattr(bench, "host_load", lambda: 12.0)
     assert bench.wait_calm(timeout_s=0, log=lambda m: None, sleep=lambda s: None) is None
+
+
+def test_port_forward_refuses_a_port_someone_else_listens_on():
+    import socket
+    import pytest
+    from runner import k8s
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+    try:
+        with pytest.raises(RuntimeError, match="already in use"):
+            with k8s.port_forward("pod/x", srv.getsockname()[1], 27017, "shop"):
+                pass
+    finally:
+        srv.close()
