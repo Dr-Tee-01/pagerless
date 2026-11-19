@@ -83,8 +83,23 @@ def test_an_agent_that_never_started_is_not_counted(monkeypatch):
     monkeypatch.setattr(bench.store, "agent_results_collection", lambda: c)
     monkeypatch.setattr(bench, "code_version", lambda: {"commit": "x", "dirty": False})
     monkeypatch.setattr(bench, "prompt_version", lambda: "p")
+    monkeypatch.setattr(bench, "reset_shop", lambda log=None: [])
     calls = []
     monkeypatch.setattr(bench, "one_run", lambda *a, **k: calls.append(1) or
                         {"run_id": "r", "agent": {"error": "GEMINI_API_KEY is not set", "tool_calls": 0}})
     bench.run("b", 2, spacing=0, log=lambda m: None)
     assert calls == [1] and c.updated == []                      # stopped after one, nothing tagged
+
+
+def test_reset_shop_scales_back_only_what_drifted(monkeypatch):
+    from runner import bench
+    calls = []
+
+    def kubectl(*args):
+        calls.append(args)
+        if args[2] == "get":
+            return "3" if args[3] == "deployment/gateway" else str(bench.BASE_REPLICAS[args[3].split("/")[1]])
+        return ""
+    monkeypatch.setattr(bench.k8s, "kubectl", kubectl)
+    assert bench.reset_shop(log=lambda m: None) == ["gateway 3→2"]
+    assert [c for c in calls if c[2] == "scale"] == [("-n", "shop", "scale", "deployment/gateway", "--replicas=2")]

@@ -85,6 +85,27 @@ def last_rollout_answer(snapshot: dict | None) -> dict:
     return {"fault_type": "bad_deploy", "root_cause_service": name if name in CORE else "unknown"}
 
 
+# ---------- between runs: every run must start from the same shop ----------
+BASE_REPLICAS = {"gateway": 2, "cart": 2, "catalog": 2, "orders": 1, "payment": 1, "notifier": 1}   # k8s/shop/*.yaml
+
+
+def reset_shop(log=print) -> list[str]:
+    """Undo whatever a run's remediation left behind (e.g. a scale-up after a wrong diagnosis, journal 035),
+    so the next run is the same exam. Images aren't touched: bad releases are rolled back by the runner,
+    and each BadDeploy's gate refuses to start from anything but the good image."""
+    fixed = []
+    for name, want in BASE_REPLICAS.items():
+        have = int(k8s.kubectl("-n", NS, "get", f"deployment/{name}", "-o", "jsonpath={.spec.replicas}"))
+        if have != want:
+            k8s.kubectl("-n", NS, "scale", f"deployment/{name}", f"--replicas={want}")
+            fixed.append(f"{name} {have}→{want}")
+    for name in BASE_REPLICAS:
+        k8s.kubectl("-n", NS, "rollout", "status", f"deployment/{name}", "--timeout=120s")
+    if fixed:
+        log(f"   ↺ reset to the baseline shop: {', '.join(fixed)}")
+    return fixed
+
+
 # ---------- run ----------
 def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | None = None, log=print) -> int:
     with store.collection("bench") as b:
@@ -109,10 +130,11 @@ def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | No
             # Leave the run untagged (it'll be retried) and stop: the next runs would fail the same way.
             log(f"   🛑 infrastructure failure, not counted, batch stopped: {ag['error'][-200:]}")
             break
+        reset = reset_shop(log=log)
         if "run_id" in r:
             with store.agent_results_collection() as ar:
                 ar.update_one({"run_id": r["run_id"]}, {"$set": {"bench": {"id": bench_id, "index": i,
-                                                                           "remediate": remediate}}})
+                                                                           "remediate": remediate, "reset": reset}}})
     return len(todo)
 
 
