@@ -25,6 +25,8 @@ def main() -> None:
     p.add_argument("--max-steps", type=int, default=10)
     p.add_argument("--out", help="write the investigation (report + trail) as JSON to this path (used by the eval)")
     p.add_argument("--live", action="store_true", help="publish each step to Redis for the live page (python -m pagerless.ui)")
+    p.add_argument("--remediate", choices=["observe", "approve", "auto"],
+                   help="step 8.3: after the report, propose an action (playbook) and send it through the guard")
     args = p.parse_args()
 
     llm = from_env(log=lambda m: print(f"   ⚠️ {m}"))
@@ -48,6 +50,11 @@ def main() -> None:
         for x in r.get("ruled_out", []):
             print(f"   ✗ {x}")
         print(f"   fix: {r['suggested_fix']}")
+    if args.remediate and inv.report:
+        from pagerless.remediate.__main__ import _show_decision
+        from pagerless.remediate.closed_loop import act_on
+        print(f"\n🛠  remediation ({args.remediate} mode):")
+        _show_decision(act_on(inv.report, args.alert, args.remediate, notify=events))
     REPORTS.mkdir(exist_ok=True)
     path = Path(args.out) if args.out else REPORTS / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
     path.write_text(json.dumps(inv.to_dict(), indent=1, default=str))

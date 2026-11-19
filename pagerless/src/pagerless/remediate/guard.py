@@ -1,6 +1,6 @@
 """Guardrails around the remediator (step 8.2, ADR-0033): who may act, when, how often, how much at once.
 
-    request(action, target, args, mode)  →  outcome: done | pending | observed | refused
+    request(action, target, args, mode)  →  outcome: done | reverted | failed | pending | observed | refused
         1. kill switch on?                         → refused + escalated
         2. plan it (a server-side dry run, 8.1)    → the fences refuse? refused + escalated
         3. risk rules: may this action run "auto", or does it need a human ("approve")?
@@ -9,7 +9,10 @@
            mode auto and allowed → 5.
         5. budget: ≤ 3 real actions per rolling hour, ≤ 1 per target per 10 min (Lua, atomic)
            lock:   one remediation at a time (SET NX PX; released only by its owner, Lua)
-           act, release the lock                   → done
+           health before → act → wait 60 s → health after (step 8.3)
+           worse, or the rollout never finished → undo it (same lock)  → reverted
+           (can't be undone, e.g. a restart)                            → failed, a human must act
+           release the lock                                             → done
     Every decision is logged (reports/guard.jsonl) and refusals/pending go to the escalation list and the
     live page.
 
@@ -34,12 +37,15 @@ from typing import Any, Callable
 import redis
 
 from pagerless.remediate.actions import Refused, Remediator, Result
+from pagerless.remediate.health import compare, snapshot
 from pagerless.tools.kube import KubeError
 
 MODES = ("observe", "approve", "auto")
 P = "pagerless:guard:"
 PAUSED, LOCK, BUDGET, PENDING, ESCALATIONS = P + "paused", P + "lock", P + "actions", P + "pending:", P + "escalations"
-MAX_PER_HOUR, TARGET_COOLDOWN_S, LOCK_TTL_MS, PENDING_TTL_S = 3, 600, 5 * 60 * 1000, 30 * 60
+INFLIGHT = P + "inflight"   # an action that started but wasn't verified yet; survives a dying process (journal 032)
+MAX_PER_HOUR, TARGET_COOLDOWN_S, LOCK_TTL_MS, PENDING_TTL_S = 3, 600, 10 * 60 * 1000, 30 * 60
+SETTLE_S = 60        # step 8.3: wait this long after an action, then judge the next 60 s of health
 AUDIT = Path(__file__).resolve().parents[3] / "reports" / "guard.jsonl"
 
 # Atomic budget check-and-reserve. KEYS[1] = the sorted set (score = time, member = "<id>|<target>").
@@ -70,7 +76,7 @@ class Decision:
     target: str
     args: dict
     mode: str
-    outcome: str = ""                       # done | pending | observed | refused
+    outcome: str = ""                       # done | reverted | failed | pending | observed | refused | escalated | resolved
     needs: str = "auto"                     # what the risk rules require: auto | approve | never
     reasons: list[str] = field(default_factory=list)
     plan: dict = field(default_factory=dict)
@@ -112,8 +118,11 @@ def risk(action: str, plan: Result, args: dict) -> tuple[str, list[str]]:
 
 class Guard:
     def __init__(self, remediator: Remediator | None, r: redis.Redis | None = None, audit: Path | None = AUDIT,
-                 notify: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.time):
+                 notify: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.time,
+                 verify: bool = True, health: Callable[[], dict] | None = None, settle_s: float = SETTLE_S,
+                 sleep: Callable[[float], None] = time.sleep):
         self.rem = remediator
+        self.verify, self.health, self.settle_s, self.sleep = verify, health or snapshot, settle_s, sleep
         self.r = r or redis.Redis.from_url(url(), socket_timeout=2, decode_responses=True)
         self.audit, self.notify, self.clock = audit, notify, clock
         self._budget, self._unlock = self.r.register_script(BUDGET_LUA), self.r.register_script(UNLOCK_LUA)
@@ -133,6 +142,10 @@ class Guard:
         d = Decision(uuid.uuid4().hex[:8], action, target, dict(args or {}), mode, why=why)
         if (paused := self.r.get(PAUSED)) is not None:
             return self._refuse(d, f"remediation is paused (kill switch: {paused})")
+        if (stale := self.unverified()) is not None:
+            return self._refuse(d, f"an earlier action was never verified: [{stale['id']}] {stale['action']} "
+                                   f"{stale['target']} at {stale['at']} (its process died?). Check {stale['target']}, "
+                                   "then: python -m pagerless.remediate resolve")
         try:
             plan = self._call(action, target, d.args, dry_run=True)
         except (Refused, KubeError, TypeError) as e:
@@ -160,6 +173,9 @@ class Guard:
         d.reasons.append(f"approved by {by}")
         if (paused := self.r.get(PAUSED)) is not None:              # approval doesn't bypass the kill switch
             return self._refuse(d, f"remediation is paused (kill switch: {paused})")
+        if (stale := self.unverified()) is not None:
+            return self._refuse(d, f"an earlier action was never verified: [{stale['id']}] {stale['action']} "
+                                   f"{stale['target']} at {stale['at']}. Check it, then: python -m pagerless.remediate resolve")
         try:                                                          # the world may have changed: plan again
             plan = self._call(d.action, d.target, d.args, dry_run=True)
         except (Refused, KubeError) as e:
@@ -179,6 +195,12 @@ class Guard:
         d.reasons.append(f"denied by {by}")
         return self._record(d)
 
+    def escalate(self, target: str, reason: str, why: str = "") -> Decision:
+        """No automatic action fits (step 8.3 playbook): tell a human, change nothing."""
+        d = Decision(uuid.uuid4().hex[:8], "none", target, {}, "observe", outcome="escalated", needs="human",
+                     reasons=[reason], why=why)
+        return self._record(d, escalate=True)
+
     def pending(self) -> list[dict]:
         return [json.loads(v) for k in self.r.scan_iter(PENDING + "*") if (v := self.r.get(k))]
 
@@ -196,13 +218,76 @@ class Guard:
             if verdict == "cooldown":
                 return self._refuse(d, f"{d.target} was changed less than {TARGET_COOLDOWN_S // 60} min ago: "
                                        "wait to see whether that helped")
-            res = self._call(d.action, d.target, d.args, dry_run=False)
+            before = self._health(d) if self.verify else None
+            # Write down "acting now" BEFORE acting, in Redis: if this process dies between the change and its
+            # verification, the next request sees it and refuses until a human has looked (journal 032).
+            self.r.set(INFLIGHT, json.dumps({"id": d.id, "action": d.action, "target": d.target, "args": d.args,
+                                             "plan": d.plan, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
+            try:
+                res = self._call(d.action, d.target, d.args, dry_run=False)
+            except TimeoutError as e:                              # e.g. new pods never became Ready
+                d.reasons.append(f"the action did not finish: {e}")
+                return self._revert(d, d.plan, "the change never finished rolling out")
             d.result, d.outcome = res.to_dict(), "done"
-        except (Refused, KubeError, TimeoutError) as e:
+            if self.verify:
+                self.sleep(self.settle_s)                          # let the change take effect...
+                after = self._health(d)                            # ...then measure only the new state
+                verdict, why = compare(before, after)
+                d.result["verify"] = {"before": before, "after": after, "verdict": verdict, "why": why}
+                if verdict == "worse":
+                    return self._revert(d, d.result, "; ".join(why))
+                d.reasons.append("verified: " + "; ".join(why))
+        except (Refused, KubeError) as e:
             return self._refuse(d, f"the action failed: {e}")
         finally:
-            self._unlock(keys=[LOCK], args=[d.id])
+            self._finish(d)
         return self._record(d)
+
+    def _finish(self, d: Decision) -> None:
+        raw = self.r.get(INFLIGHT)
+        if raw and json.loads(raw).get("id") == d.id:                 # verified (or reverted/failed + escalated)
+            self.r.delete(INFLIGHT)
+        self._unlock(keys=[LOCK], args=[d.id])
+
+    def unverified(self) -> dict | None:
+        """An in-flight record whose owner no longer holds the lock = a process that died mid-action."""
+        raw = self.r.get(INFLIGHT)
+        if raw is None:
+            return None
+        rec = json.loads(raw)
+        return None if self.r.get(LOCK) == rec["id"] else rec      # still running in another process: not stale
+
+    def resolve(self, by: str = "human") -> dict | None:
+        """A human checked the target after a dead process: clear the record so actions may run again."""
+        rec = self.unverified()
+        if rec:
+            self.r.delete(INFLIGHT)
+            self._record(Decision(rec["id"], rec["action"], rec["target"], rec["args"], "approve", outcome="resolved",
+                                  reasons=[f"unverified action resolved by {by}"]))
+        return rec
+
+    def _health(self, d: Decision) -> dict:
+        snap = dict(self.health())
+        if d.action in ("rollback", "restart", "scale"):
+            snap.update(self.rem.target_ready(d.target))
+        return snap
+
+    def _revert(self, d: Decision, done: dict, why: str) -> Decision:
+        """Step 8.3: undo inside the same lock. Not counted against the budget: it restores, it doesn't add."""
+        try:
+            undo = self.rem.undo(done)
+        except (Refused, KubeError, TimeoutError) as e:
+            d.outcome = "failed"
+            d.reasons.append(f"WORSE ({why}) and the undo failed: {e}. A human must act now")
+            return self._record(d, escalate=True)
+        if undo is None:
+            d.outcome = "failed"
+            d.reasons.append(f"WORSE ({why}) and a {d.action} can't be undone. A human must act now")
+            return self._record(d, escalate=True)
+        d.outcome = "reverted"
+        d.result["undo"] = undo.to_dict()
+        d.reasons.append(f"WORSE after the action ({why}): undone automatically")
+        return self._record(d, escalate=True)
 
     def _call(self, action: str, target: str, args: dict, dry_run: bool) -> Result:
         if action not in ("rollback", "restart", "scale", "drain", "uncordon"):

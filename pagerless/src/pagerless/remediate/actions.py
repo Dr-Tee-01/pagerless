@@ -101,7 +101,7 @@ def _ready(pod: dict) -> bool:
 
 
 class Remediator:
-    def __init__(self, api: KubeAPI, wait_s: float = 180, poll_s: float = 2,
+    def __init__(self, api: KubeAPI, wait_s: float = 120, poll_s: float = 2,
                  log: Callable[[str], None] = print, sleep: Callable[[float], None] = time.sleep):
         self.api, self.wait_s, self.poll_s, self.log, self.sleep = api, wait_s, poll_s, log, sleep
 
@@ -177,6 +177,7 @@ class Remediator:
                 f"{cur_rs['metadata']['annotations'][HISTORY]}): it may itself be the result of a rollback, and "
                 f"revision {to_revision} ({image}) may be the release that was rolled back FROM. Check before approving.")
         res.notes.append(f"plan: revision {current} ({cur_image}) → revision {to_revision} ({image})")
+        memory.pop(image, None)            # going TO it on purpose (operator, approval, undo): no longer "left"
         memory[cur_image] = res.at                                 # remember what we're leaving, IN the cluster
         patch = [{"op": "replace", "path": "/spec/template", "value": target},
                  {"op": "add", "path": "/metadata/annotations/kubernetes.io~1change-cause",
@@ -283,6 +284,25 @@ class Remediator:
         res.notes.append("new pods may be scheduled here again (running pods are NOT moved back)")
         res.done = not dry_run
         return res
+
+
+    def target_ready(self, name: str) -> dict:
+        """For the health check (step 8.3): are all of this Deployment's pods Ready and new?"""
+        dep = self.api.get(_dep_path(name))
+        st, want = dep.get("status", {}), dep["spec"].get("replicas", 1)
+        ready = min(st.get("readyReplicas", 0), st.get("updatedReplicas", 0))
+        return {"target": name, "want": want, "ready": ready, "target_ready": ready >= want}
+
+    def undo(self, done: dict) -> Result | None:
+        """The inverse of an action (step 8.3), from its recorded Result. None = can't be undone."""
+        action, target, before = done["action"], done["target"], done.get("before", {})
+        if action == "scale":
+            return self.scale(target, int(before["replicas"]))
+        if action == "rollback":
+            return self.rollback(target, to_revision=int(before["revision"]))
+        if action == "drain":
+            return self.uncordon(target)
+        return None                                                # restart / uncordon: nothing to go back to
 
 
 ACTIONS = ("rollback", "restart", "scale", "drain")       # + uncordon, drain's undo

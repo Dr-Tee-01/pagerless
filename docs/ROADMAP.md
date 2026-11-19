@@ -98,7 +98,7 @@ Tick the box when a step is done and link its journal entry.
 |---|---|---|---|---|
 | ✅ | **8.1 Remediator** | Least privilege, RBAC for write actions | Allow-listed actions: rollback, restart, scale, drain | Agent can only do those 4 things (verified) |
 | ✅ | **8.2 Guardrails** | Distributed locks, rate limits, blast radius, autonomy levels | Redis locks, action budget, `observe/approve/auto` modes | Unsafe actions are refused and escalated |
-| ⬜ | **8.3 Verify & auto-revert** | Closed-loop control, health verification | Check health after each action; undo if worse | A deliberately bad fix gets auto-reverted |
+| ✅ | **8.3 Verify & auto-revert** | Closed-loop control, health verification | Check health after each action; undo if worse | A deliberately bad fix gets auto-reverted |
 | ⬜ | **8.4 Postmortems** | Blameless postmortems, incident timelines | Auto-written postmortem stored + fed back to RAG | Postmortem generated for every resolved incident |
 
 ## Phase 9 — SRE-Bench *(week 12)* → **M6**

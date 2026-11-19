@@ -67,8 +67,8 @@ function show(e) {
     if (r.suggested_fix) c.appendChild(el("div", "", "Fix: " + r.suggested_fix)); return;
   }
   if (e.kind === "guard") {   // step 8.2: a remediation decision (done / pending / observed / refused)
-    const icon = {done: "✅", pending: "⏳", observed: "👀", refused: "🛑"}[e.outcome] || "•";
-    const c = card(e.outcome === "refused" ? "err" : (e.outcome === "done" ? "report" : "thought"),
+    const icon = {done: "✅", pending: "⏳", observed: "👀", refused: "🛑", reverted: "↩️", failed: "🚨", escalated: "📣"}[e.outcome] || "•";
+    const c = card(["refused", "reverted", "failed"].includes(e.outcome) ? "err" : (e.outcome === "done" ? "report" : "thought"),
                    `${icon} remediation ${e.outcome} · [${e.id}] ${e.action} ${e.target} ${Object.keys(e.args).length ? JSON.stringify(e.args) : ""} · mode ${e.mode}, needs ${e.needs}${e.escalated ? " · 📣 escalated" : ""}`);
     const ul = el("ul"); (e.plan.notes || []).concat(e.reasons).forEach(x => ul.appendChild(el("li", "", x))); c.appendChild(ul);
     return;
