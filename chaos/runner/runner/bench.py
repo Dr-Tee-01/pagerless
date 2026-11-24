@@ -2,16 +2,18 @@
 
     uv run python -m runner bench new --per-scenario 3 --seed 7           → a bench id + its fixed plan
     uv run python -m runner bench run <id> --max-runs 12 [--remediate auto]   (a day's batch; free LLM quota)
-    uv run python -m runner bench report <id>                             → docs/bench/<id>.md + charts
+    uv run python -m runner bench report <id>                             → docs/bench/<id>/README.md + charts
 
 Each run is one eval run (evaluate.one_run: inject → page after 45 s → agent in its own process → grade),
 plus, grader-side and costing no LLM calls:
   - at the page: a snapshot of every Deployment's last rollout (for the "blame the last rollout" baseline)
   - with --remediate: the agent's remediation decision (did it fix it, when → MTTR)
 At report time:
-  - the correlator over the whole bench period → MTTD (fault → first incident) and top-1/top-3 suspects
+  - the correlator over each fault run's own window → MTTD (fault → first incident) and top-1/top-3 suspects,
+    only where telemetry still covers the hour before the fault (Prometheus/Loki keep 48 h; older runs are
+    "not measured", never counted as misses)
   - baselines: "last rollout" and "always the most common answer", graded exactly like the agent
-  - 95 % Wilson intervals: with 48 runs, one run is 2 points; the interval says how sure we can be
+  - 95 % Wilson intervals: with 36 runs, one run is ~3 points; the interval says how sure we can be
 The plan is fixed at creation (seeded), so a batch interrupted or spread over days measures the same exam.
 """
 
@@ -85,6 +87,58 @@ def last_rollout_answer(snapshot: dict | None) -> dict:
     return {"fault_type": "bad_deploy", "root_cause_service": name if name in CORE else "unknown"}
 
 
+# ---------- between runs: every run must start from the same shop ----------
+BASE_REPLICAS = {"gateway": 2, "cart": 2, "catalog": 2, "orders": 1, "payment": 1, "notifier": 1}   # k8s/shop/*.yaml
+
+
+def reset_shop(log=print) -> list[str]:
+    """Undo whatever a run's remediation left behind (e.g. a scale-up after a wrong diagnosis, journal 035),
+    so the next run is the same exam. Images aren't touched: bad releases are rolled back by the runner,
+    and each BadDeploy's gate refuses to start from anything but the good image."""
+    fixed = []
+    for name, want in BASE_REPLICAS.items():
+        have = int(k8s.kubectl("-n", NS, "get", f"deployment/{name}", "-o", "jsonpath={.spec.replicas}"))
+        if have != want:
+            k8s.kubectl("-n", NS, "scale", f"deployment/{name}", f"--replicas={want}")
+            fixed.append(f"{name} {have}→{want}")
+    for name in BASE_REPLICAS:
+        k8s.kubectl("-n", NS, "rollout", "status", f"deployment/{name}", "--timeout=120s")
+    if fixed:
+        log(f"   ↺ reset to the baseline shop: {', '.join(fixed)}")
+    return fixed
+
+
+# ---------- before each run: is the MACHINE healthy? (journal 035: an overloaded VM made probes time out) ----------
+MAX_LOAD = 8.0          # the Mac's 1-minute load average (10 cores); above it, probes start timing out
+
+
+def host_load() -> float:
+    import os
+    return os.getloadavg()[0]
+
+
+def prometheus_ready() -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://localhost:8009/-/ready", timeout=5) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def wait_calm(timeout_s: int = 900, log=print, sleep=time.sleep) -> float | None:
+    """Wait until Prometheus answers and the Mac isn't overloaded. → the load, or None if it never calmed."""
+    deadline = time.time() + timeout_s
+    while True:
+        load = host_load()
+        if load < MAX_LOAD and prometheus_ready():
+            return round(load, 1)
+        if time.time() > deadline:
+            return None
+        log(f"   ⏸  machine busy (load {load:.1f}, Prometheus {'up' if prometheus_ready() else 'DOWN'}): waiting")
+        sleep(30)
+
+
 # ---------- run ----------
 def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | None = None, log=print) -> int:
     with store.collection("bench") as b:
@@ -100,13 +154,25 @@ def run(bench_id: str, max_runs: int, *, spacing: int = 780, remediate: str | No
             log(f"   spacing {spacing}s")
             time.sleep(spacing)
         log(f"▶ [{i + 1}/{len(bench['plan'])}] {name}")
+        load = wait_calm(log=log)
+        if load is None:
+            log("   🛑 the machine stayed overloaded for 15 min: batch stopped (nothing counted)")
+            break
         args = ("--remediate", remediate) if remediate else ()
         r = one_run(name, observe=300, page_after=45, agent_timeout=600, log=log, agent_args=args,
                     on_paged=last_rollouts)
+        ag = r.get("agent") or {}
+        if "run_id" in r and ag.get("error") and not ag.get("tool_calls") and not ag.get("model_calls"):
+            # The agent never started (no key, no quota, crash): that's the harness, not the agent.
+            # Leave the run untagged (it'll be retried) and stop: the next runs would fail the same way.
+            log(f"   🛑 infrastructure failure, not counted, batch stopped: {ag['error'][-200:]}")
+            break
+        reset = reset_shop(log=log)
         if "run_id" in r:
             with store.agent_results_collection() as ar:
                 ar.update_one({"run_id": r["run_id"]}, {"$set": {"bench": {"id": bench_id, "index": i,
-                                                                           "remediate": remediate}}})
+                                                                           "remediate": remediate, "reset": reset,
+                                                                           "host_load": load}}})
     return len(todo)
 
 
@@ -128,8 +194,39 @@ def kind(name: str) -> str:
     return "red herring" if s.decoy else "failure"
 
 
-def correlate(start: float, end: float, log=print) -> list[dict]:
-    """The step 6.4 correlator over the bench period (pagerless side, no LLM): incidents with ranked suspects."""
+HISTORY_NEEDED_S = 3600   # the seasonal baseline (6 simulated days) and log patterns train on the hour before
+RETENTION_S = 48 * 3600   # Loki and Tempo keep 48 h; Prometheus 2 d (k8s/observability/*values.yaml)
+
+
+def telemetry_since(now: float | None = None) -> float:
+    """Oldest moment the detectors can still read: Prometheus's lowest sample, never older than Loki's 48 h."""
+    from runner.prom import scalar
+    now = now or time.time()
+    lowest = scalar("min(prometheus_tsdb_lowest_timestamp)") / 1000 or now
+    return max(lowest, now - RETENTION_S)
+
+
+def correlated(results: list[dict], since: float, log=print, run=None) -> dict:
+    """run_id → incidents for every fault run whose telemetry is still kept; others stay out (= not measured)."""
+    run = run or correlate
+    out = {}
+    for r in results:
+        inj = r.get("injected_at")
+        if not inj or r["truth"]["fault_type"] == "none" or inj - HISTORY_NEEDED_S < since:
+            continue
+        end = (r.get("recovered_at") or inj + 400) + 300
+        incs = run(inj - 300, end, log=log)
+        if incs is None:          # the correlator itself failed (e.g. no training data after the Mac slept)
+            log(f"   run {r['run_id'][:8]}: correlator failed → not measured")
+            continue
+        out[r["run_id"]] = incs
+    log(f"correlator: {len(out)} fault runs measured, "
+        f"{sum(1 for r in results if r['truth']['fault_type'] != 'none') - len(out)} not (telemetry expired or correlator failed)")
+    return out
+
+
+def correlate(start: float, end: float, log=print) -> list[dict] | None:
+    """The step 6.4 correlator over a window (pagerless side, no LLM): incidents with ranked suspects; None = failed."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "inc.json"
         cmd = ["uv", "run", "--directory", str(REPO / "pagerless"), "python", "-m", "pagerless.correlator", "run",
@@ -138,12 +235,14 @@ def correlate(start: float, end: float, log=print) -> list[dict]:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
         if not out.exists():
             log(f"   ⚠️ correlator failed: {r.stderr.strip()[-300:]}")
-            return []
+            return None
         return json.loads(out.read_text())["incidents"]
 
 
-def score(results: list[dict], incidents: list[dict] | None) -> dict:
-    """Pure function (tested): per run → agent / baselines / correlator grades, MTTD, time to diagnosis, MTTR."""
+def score(results: list[dict], incidents: list[dict] | dict | None) -> dict:
+    """Pure function (tested): per run → agent / baselines / correlator grades, MTTD, time to diagnosis, MTTR.
+
+    `incidents`: one list for the whole period, or {run_id: list} per run (a run missing = not measured)."""
     truths = [(r["truth"]["fault_type"], r["truth"]["root_cause_service"]) for r in results]
     common = max(set(t for t in truths if t[0] != "none"), key=truths.count) if truths else ("none", "none")
     rows = []
@@ -157,9 +256,10 @@ def score(results: list[dict], incidents: list[dict] | None) -> dict:
                "baseline_common": grade(t, {"fault_type": common[0], "root_cause_service": common[1]})["both"],
                "time_to_diagnosis_s": (r.get("timing") or {}).get("answered_after_injection_s"),
                "mttd_s": None, "corr_top1": None, "corr_top3": None, "remediation": None, "mttr_s": None}
-        if incidents is not None and inj and t["fault_type"] != "none":
+        incs = incidents.get(r.get("run_id")) if isinstance(incidents, dict) else incidents
+        if incs is not None and inj and t["fault_type"] != "none":
             end = r.get("recovered_at") or inj + 400
-            hits = sorted((i for i in incidents if i["start"] <= end and i["end"] >= inj), key=lambda i: i["start"])
+            hits = sorted((i for i in incs if i["start"] <= end and i["end"] >= inj), key=lambda i: i["start"])
             if hits:
                 row["mttd_s"] = round(max(0.0, hits[0]["start"] - inj), 1)
                 ranked = [s for s, _ in hits[0].get("suspects", [])]
@@ -171,7 +271,9 @@ def score(results: list[dict], incidents: list[dict] | None) -> dict:
         rem = (r.get("investigation") or {}).get("remediation")
         if rem:
             row["remediation"] = rem.get("outcome")
-            if rem.get("outcome") == "done" and rem.get("ended") and inj:
+            row["acted_on_wrong_diagnosis"] = rem.get("outcome") in ("done", "reverted", "failed") and not row["agent"]
+            # MTTR only when the action followed a correct diagnosis: a scale-up done on a wrong one fixed nothing
+            if rem.get("outcome") == "done" and row["agent"] and rem.get("ended") and inj:
                 row["mttr_s"] = round(datetime.fromisoformat(rem["ended"]).timestamp() - inj, 1)
         rows.append(row)
     return {"rows": rows, "common_answer": "/".join(common)}
@@ -195,6 +297,8 @@ def summarise(rows: list[dict]) -> dict:
     out["median_mttd_s"] = median("mttd_s")
     out["median_mttr_s"] = median("mttr_s")
     out["remediations"] = {o: sum(r["remediation"] == o for r in rows) for o in {r["remediation"] for r in rows} if o}
+    out["acted_on_wrong_diagnosis"] = sum(bool(r.get("acted_on_wrong_diagnosis")) for r in rows)
+    out["fixed_after_right_diagnosis"] = sum(r["mttr_s"] is not None for r in rows)
     return out
 
 
@@ -246,10 +350,9 @@ def report(bench_id: str, log=print) -> Path:
         results = list(ar.find({"bench.id": bench_id}, sort=[("bench.index", 1)]))
     if not results:
         raise SystemExit(f"no results for {bench_id}")
-    start = min(r["injected_at"] for r in results if r.get("injected_at")) - 300
-    end = max((r.get("recovered_at") or r["injected_at"] + 400) for r in results if r.get("injected_at")) + 300
-    log(f"correlating {datetime.fromtimestamp(start, timezone.utc):%H:%M} → {datetime.fromtimestamp(end, timezone.utc):%H:%M} …")
-    incidents = correlate(start, end, log=log)
+    since = telemetry_since()
+    log(f"telemetry kept since {datetime.fromtimestamp(since, timezone.utc):%Y-%m-%d %H:%M} UTC; correlating each run …")
+    incidents = correlated(results, since, log=log)
     sc = score(results, incidents)
     sm = summarise(sc["rows"])
     out = REPO / "docs" / "bench" / bench_id
@@ -267,13 +370,21 @@ def report(bench_id: str, log=print) -> Path:
     lines.append(f"| **all** | {fmt(sm['all']['agent'])} | {fmt(sm['all']['baseline_last_rollout'])} | "
                  f"{fmt(sm['all']['baseline_common'])} |")
     lines += ["", f"*Always most common* = always answers `{sc['common_answer']}`.", "",
-              "## Detection and repair", f"- Correlator suspects (service only): top-1 {fmt(sm['all']['corr_top1'])}, "
+              "## Detection and repair",
+              f"- Detection measured on {sm['all']['corr_top1']['n']} fault runs; the rest are not measured: their telemetry "
+              f"is older than the 48 h kept (oldest {datetime.fromtimestamp(since, timezone.utc):%Y-%m-%d %H:%M} UTC), or the "
+              f"correlator had no training data (the Mac was asleep before the run).",
+              f"- Correlator suspects (service only): top-1 {fmt(sm['all']['corr_top1'])}, "
               f"top-3 {fmt(sm['all']['corr_top3'])}",
-              f"- Median MTTD (fault → first incident): **{sm['median_mttd_s']} s**",
+              f"- Median MTTD (fault → first incident): **{sm['median_mttd_s']} s**; resolution 30 s (metrics) to "
+              f"60 s (log patterns), so 0 means the first alert's time slot contained the fault",
               f"- Median time to diagnosis (fault → agent's report; the page comes 45 s after the fault): "
               f"**{sm['median_time_to_diagnosis_s']} s**",
-              f"- Remediation outcomes: {sm['remediations'] or 'none (run without --remediate)'}; "
-              f"median MTTR where Pagerless fixed it: **{sm['median_mttr_s']} s**", ""]
+              f"- Remediation outcomes: {sm['remediations'] or 'none (run without --remediate)'}",
+              f"- Automatic actions after a **wrong** diagnosis: **{sm['acted_on_wrong_diagnosis']}** "
+              f"(the guard allowed them as low-risk, e.g. scale +1; they fixed nothing)",
+              f"- Fixed by Pagerless after a right diagnosis: **{sm['fixed_after_right_diagnosis']}**; "
+              f"median MTTR over those: **{sm['median_mttr_s']} s**", ""]
     lines += [f"![{p}]({p})" for p in pics]
     lines += ["", "## Every run", "| # | scenario | kind | truth | agent answer | ✓ | last-rollout ✓ | MTTD s | remediation |",
               "|---|---|---|---|---|---|---|---|---|"]

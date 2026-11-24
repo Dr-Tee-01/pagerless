@@ -670,8 +670,13 @@ uv run python -m runner list                      # 16 scenarios: 12 faults, red
 uv run python -m runner validate                  # server-side dry run of every scenario (+ decoy targets)
 caffeinate -i uv run python -u -m runner repro [scenario …] --runs 2    # reproducibility (no agent, no LLM)
 uv run python -m runner rescore ../../bench/results/repro-<ts>.json     # re-apply the current fingerprint
-uv run python -m runner bench new --per-scenario 3 --seed 7             # 48-run plan, fixed by the seed
+uv run python -m runner bench new --per-scenario 3 --seed 7             # 36-run plan (12 paging scenarios × 3), fixed by the seed
 caffeinate -i uv run python -u -m runner bench run <id> --max-runs 12 --remediate auto   # a day's batch
-uv run python -m runner bench report <id>                               # docs/bench/<id>/README.md + charts
+uv run python -m runner bench report <id>                               # docs/bench/<id>/README.md + charts (correlator per run, inside the 48 h of telemetry: run it after each batch)
+orb start                                                               # start OrbStack (the Docker engine) after a Mac restart
+git worktree prune                                                      # forget worktrees whose folder was deleted
+pmset -g ps                                                             # AC power or battery? ("No adapter attached" = not charging)
+pmset -g log | grep -E 'Entering Sleep|  Wake  '                        # did the Mac sleep (Clamshell Sleep = lid closed)?
+curl -s localhost:8009/api/v1/query --data-urlencode 'query=count(up)' --data-urlencode time=<ISO>   # does Prometheus still have data at that time?
 ```
 

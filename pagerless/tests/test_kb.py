@@ -22,7 +22,7 @@ def test_runbooks_never_name_scenarios_or_the_answer_key():
         assert not hits, f"{p.name} mentions {hits}"
 
 
-@pytest.mark.parametrize("url", ["mongodb://localhost:27018", "mongodb://x/sre_bench"])
+@pytest.mark.parametrize("url", ["mongodb://localhost:27018", "mongodb://localhost:27028", "mongodb://x/sre_bench"])
 def test_the_knowledge_base_refuses_the_answer_keys_database(monkeypatch, url):
     monkeypatch.setenv("KB_MONGO_URL", url)
     with pytest.raises(PermissionError):

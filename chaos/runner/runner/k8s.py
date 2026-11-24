@@ -107,7 +107,15 @@ def secret_value(namespace: str, name: str, key: str) -> str:
 
 @contextmanager
 def port_forward(target: str, local_port: int, remote_port: int, namespace: str):
-    """`kubectl port-forward` for the duration of a `with` block."""
+    """`kubectl port-forward` for the duration of a `with` block.
+
+    The port must be FREE first. The readiness check below only tries to connect, so if another program
+    already listens on the port (journal 035: another project's MongoDB on 27018), the check passes and
+    the caller talks to the WRONG server, sending it our credentials. Refuse instead."""
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", local_port)) == 0:
+            raise RuntimeError(f"local port {local_port} is already in use by another program: refusing to "
+                               f"port-forward (see `lsof -nP -iTCP:{local_port} -sTCP:LISTEN`)")
     proc = subprocess.Popen(
         ["kubectl", "-n", namespace, "port-forward", target, f"{local_port}:{remote_port}"],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,

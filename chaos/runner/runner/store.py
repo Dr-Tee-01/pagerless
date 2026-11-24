@@ -1,6 +1,6 @@
 """The answer key: ground-truth records in MongoDB (database `sre_bench`, collection `ground_truth`).
 
-The cluster's MongoDB is reached through a temporary `kubectl port-forward` (local port 27018,
+The cluster's MongoDB is reached through a temporary `kubectl port-forward` (local port 27028,
 so it never clashes with the Compose MongoDB on 27017 used by the service tests). Credentials come
 from the `mongo-credentials` Secret, read at runtime and never printed.
 
@@ -15,7 +15,7 @@ from pymongo import ASCENDING, DESCENDING, MongoClient
 
 from runner import k8s
 
-LOCAL_PORT = 27018
+LOCAL_PORT = 27028   # was 27018 until another project published 27018 on all interfaces (journal 035)
 
 
 @contextmanager
