@@ -106,7 +106,7 @@ Tick the box when a step is done and link its journal entry.
 | | Step | Concept to learn | What we build | Done when |
 |---|---|---|---|---|
 | ✅ | **9.1 Scenarios** | Test design, red herrings, negative tests | All 12 failure scenarios | Each scenario reproducible |
-| ⬜ | **9.2 Scoring** | MTTD, MTTR, top-k accuracy, baselines | Benchmark runner + charts | Report generated for 36 runs (the 12 scenarios that page × 3; free tier over several days: user's choice 2026-11-19; was 200) |
+| ✅ | **9.2 Scoring** → [journal](journal/035-scoring.md) · [report](bench/bench-20261119-0907-s7/README.md) | MTTD, MTTR, top-k accuracy, baselines | Benchmark runner + charts | Report generated for 36 runs (the 12 scenarios that page × 3; free tier over several days: user's choice 2026-11-19; was 200) |
 | ⬜ | **9.3 Iterate** | Ablation studies (what helped, by how much) | Agent v1 → v2 → v3 comparison | Chart showing accuracy improvements |
 
 ## Phase 10 — Production polish & showcase *(weeks 13–14)* → **M7**

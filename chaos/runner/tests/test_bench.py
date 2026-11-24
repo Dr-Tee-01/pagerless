@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from runner.bench import chart, last_rollout_answer, plan, score, summarise, wilson
+from runner.bench import correlated, chart, last_rollout_answer, plan, score, summarise, wilson
 
 
 def test_plan_is_seeded_and_balanced_per_round():
@@ -129,3 +129,33 @@ def test_port_forward_refuses_a_port_someone_else_listens_on():
                 pass
     finally:
         srv.close()
+
+
+def test_old_runs_are_not_measured_not_missed():
+    rs = [dict(result("delay-catalog", "network_latency/catalog", "network_latency/catalog", True, inj=1000.0), run_id="old"),
+          dict(result("delay-catalog", "network_latency/catalog", "network_latency/catalog", True, inj=9000.0), run_id="new"),
+          dict(result("no-fault-false-alarm", "none/none", "none/none", True, inj=9500.0), run_id="neg")]
+    calls = []
+    inc = correlated(rs, since=4000.0, log=lambda *_: None,
+                     run=lambda a, b, log: calls.append((a, b)) or [{"start": 9040.0, "end": 9200.0, "suspects": [["catalog", 4]], "top_service": "catalog"}])
+    assert list(inc) == ["new"] and calls == [(8700.0, 9500.0)]           # old: telemetry gone; negative: nothing to detect
+    rows = score(rs, inc)["rows"]
+    assert rows[0]["corr_top1"] is None and rows[0]["mttd_s"] is None      # not measured, not a miss
+    assert rows[1]["corr_top1"] is True and rows[1]["mttd_s"] == 40.0
+    assert summarise(rows)["all"]["corr_top1"]["n"] == 1
+
+
+def test_mttr_counts_only_fixes_after_a_right_diagnosis():
+    done = {"outcome": "done", "ended": datetime.fromtimestamp(1200.0, timezone.utc).isoformat()}
+    rows = score([result("delay-catalog", "network_latency/catalog", "cpu_saturation/catalog", False, remediation=done),
+                  result("cpu-stress-gateway", "cpu_saturation/gateway", "cpu_saturation/gateway", True, remediation=done)],
+                 None)["rows"]
+    assert rows[0]["mttr_s"] is None and rows[0]["acted_on_wrong_diagnosis"]
+    assert rows[1]["mttr_s"] == 200.0 and not rows[1]["acted_on_wrong_diagnosis"]
+    sm = summarise(rows)
+    assert (sm["acted_on_wrong_diagnosis"], sm["fixed_after_right_diagnosis"]) == (1, 1)
+
+
+def test_a_failed_correlator_window_is_not_measured():
+    rs = [dict(result("delay-catalog", "network_latency/catalog", "network_latency/catalog", True, inj=9000.0), run_id="x")]
+    assert correlated(rs, since=0.0, log=lambda *_: None, run=lambda a, b, log: None) == {}

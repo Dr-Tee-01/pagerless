@@ -21,7 +21,8 @@ A score means something only **next to a baseline** (what would a dumb rule get?
 - **Correlator top-1 / top-3** (service only): is the right service the first, or among the first three, suspects of the incident overlapping the fault?
 - **MTTD** = fault → start of the first overlapping incident (detectors + correlator, step 6). Resolution ≈ 30 s (detector slots).
 - **Time to diagnosis** = fault → the agent's report (the page is fixed at fault + 45 s).
-- **MTTR** = fault → a remediation verified healthy (step 8.3), only where Pagerless was allowed to act. Everything else is "escalated" (a human fixes it), counted, not hidden.
+- **MTTR** = fault → a remediation verified healthy (step 8.3), **only where the action followed a correct diagnosis**. An action after a wrong diagnosis (a delay diagnosed as CPU → scale +1) can complete and be verified healthy while fixing nothing; it's counted separately as "acted on a wrong diagnosis". Everything else is "escalated" (a human fixes it), counted, not hidden.
+- **Measure only what still exists.** Detection needs the metrics and logs around each fault, and they're kept 48 h. Runs older than that are "not measured", never "missed"; correlate at the end of each batch so none age out.
 
 ## Why these choices
 - **Separate the question types.** An agent can look great overall by always naming a culprit (high on faults, zero on negatives), or by always saying "none".
@@ -29,10 +30,17 @@ A score means something only **next to a baseline** (what would a dumb rule get?
 - **Fixed, seeded plan, resumable.** The free tier allows ~12 runs per day; a plan fixed at creation means three days of batches are still one exam.
 - **Infrastructure failures don't count** (the agent never started: no key, no quota). They're the harness, not the agent; the batch stops and the run is retried.
 
+## What the real run taught (journal 035)
+- **36 runs: agent 58 % (42–73) vs both baselines 25 % (14–41).** The only safe claim is the one where intervals don't overlap.
+- **Same code, batches of 5/14, 7/10, 9/12.** Small batches swing with conditions (an overloaded machine, leftover changes): never compare batches of 10.
+- **"Completed" ≠ "fixed".** 8 automatic actions completed, 1 was a real fix.
+- **Resolution.** An MTTD of "0 s" means "inside the detector's first 30–60 s slot", not instant.
+
 ## Common mistakes
 - Reporting one accuracy number without n or an interval.
 - No baseline (or a straw-man baseline nobody would use).
-- Averaging MTTR over runs where nothing was repaired.
+- Averaging MTTR over runs where nothing was repaired, or where the action followed a wrong diagnosis.
+- Counting unmeasurable runs (telemetry expired) as misses.
 - Mixing runs from different prompt/code versions in one score (each result records `prompt_version` and the commit).
 
 ## Interview questions

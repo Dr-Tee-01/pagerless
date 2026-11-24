@@ -186,3 +186,15 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-19 | 9.1 | Same partition: 4.3 % vs 8.1 % errors | The share of failing requests depends on the traffic mix (time of the simulated day) | Fingerprint errors as yes/no, not bands around 5 % |
 | 2026-11-19 | 9.1 | `orders` slow in one run only | It's a bystander: only slow if a checkout happens during the fault | Fingerprint only the graded services |
 | 2026-11-19 | 9.1 | `test_plan_covers_every_scenario…` failed after adding scenarios | Hard-coded round size 6 | `len(EVAL_SET)` |
+| 2026-11-19 | 9.2 | Bench: agent never started (`GEMINI_API_KEY` missing) | The worktree has no `.env` (git-ignored) | `ln -s <repo>/.env <worktree>/.env`; infra failures fail fast, not counted |
+| 2026-11-19 | 9.2 | Bench runs after a wrong diagnosis started with 3 gateways | The playbook's scale +1 stayed | Reset the shop to its baseline size after every run |
+| 2026-11-19 | 9.2 | Probes timing out, Prometheus not ready, mongo-0 not ready during the bench | The Mac was overloaded (load 11) by another project | Calm gate (load < 8, Prometheus ready); pause the shoppers while waiting |
+| 2026-11-19 | 9.2 | `Authentication failed` opening the answer key | Another project's Mongo publishes `0.0.0.0:27018`; our port-forward lost the port | Answer key on 27028; `port_forward` refuses a busy port (`lsof -nP -iTCP:<port> -sTCP:LISTEN`) |
+| 2026-11-20 | 9.2 | Every Gemini model "Unavailable" | Google-side outage (not quota) | Not counted; rerun |
+| 2026-11-22 | 9.2 | `connection refused` to 127.0.0.1:52970; `Cannot connect to the Docker daemon` | OrbStack not running (after a Mac restart) | `orb start`; wait for nodes; the scratchpad worktree is wiped too → `git worktree prune` + recreate |
+| 2026-11-22 | 9.2 | No-fault run answered "network partition (CoreDNS?)" | Cluster restarted 4 min before: probe failures inside the agent's look-back | Wait ~15 min of quiet after any cluster restart before a run |
+| 2026-11-23 | 9.2 | `port-forward to pod/mongo-0 not ready on :27028`, run "not run" | Lid closed → Mac slept mid-run (`pmset -g log`: Clamshell Sleep) | Keep the lid open; `caffeinate` doesn't stop lid sleep |
+| 2026-11-23 | 9.2 | `HTTP 401 UNAUTHENTICATED: API key not valid` | The Gemini key was revoked on Google's side | New key in `.env` (by the user); verify with a models-list call (no quota, key never printed) |
+| 2026-11-24 | 9.2 | Report: MTTD missing for runs 1–24 | Prometheus/Loki/Tempo keep 48 h; the bench took 5 days | Correlate per run inside the kept telemetry; "not measured", not missed |
+| 2026-11-24 | 9.2 | `ValueError: Expected 2D array, got 1D array` in the correlator | Isolation Forest had no training rows (the Mac slept the 8 h before) | That window = not measured |
+| 2026-11-24 | 9.2 | MTTR looked good over 8 fixes | 7 actions followed a wrong diagnosis | MTTR only after a right diagnosis |
