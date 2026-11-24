@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from runner.bench import correlated, chart, last_rollout_answer, plan, score, summarise, wilson
+from runner.bench import correlated, versions, chart, last_rollout_answer, plan, score, summarise, wilson
 
 
 def test_plan_is_seeded_and_balanced_per_round():
@@ -159,3 +159,15 @@ def test_mttr_counts_only_fixes_after_a_right_diagnosis():
 def test_a_failed_correlator_window_is_not_measured():
     rs = [dict(result("delay-catalog", "network_latency/catalog", "network_latency/catalog", True, inj=9000.0), run_id="x")]
     assert correlated(rs, since=0.0, log=lambda *_: None, run=lambda a, b, log: None) == {}
+
+
+def test_versions_compare_only_the_given_scenarios():
+    def r(scen, ok, pv):
+        d = result(scen, "network_latency/cart", "network_latency/cart" if ok else "network_partition/cart", ok)
+        d["agent"] = {"prompt_version": pv}
+        return d
+    sets = {"b1": [r("delay-cart", False, "p1"), r("delay-cart", False, "p1"), r("bad-deploy-catalog-errors", True, "p1")],
+            "b2": [r("delay-cart", True, "p2"), r("delay-cart", False, "p2")]}
+    v1, v2 = versions(sets, {"b1": "v1", "b2": "v2"}, ["delay-cart"])
+    assert (v1["k"], v1["n"], v1["prompts"]) == (0, 2, ["p1"]) and (v2["k"], v2["n"]) == (1, 2)
+    assert v2["per_scenario"] == {"delay-cart": [1, 2]} and v2["ci"][0] < 50 < v2["ci"][1]

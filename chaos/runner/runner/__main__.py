@@ -114,9 +114,15 @@ def cmd_cleanup(_args) -> None:
 def cmd_bench(a) -> None:
     from runner import bench
     if a.bench_cmd == "new":
-        print(bench.new(a.per_scenario, a.seed))
+        from runner.evaluate import EVAL_SET
+        unknown = set(a.scenarios) - set(EVAL_SET)
+        if unknown:
+            raise SystemExit(f"unknown scenarios: {sorted(unknown)}")
+        print(bench.new(a.per_scenario, a.seed, a.scenarios or None))
     elif a.bench_cmd == "run":
         bench.run(a.id, a.max_runs, spacing=a.spacing, remediate=a.remediate)
+    elif a.bench_cmd == "compare":
+        bench.compare([tuple(x.split("=", 1)) for x in a.pairs], a.scenarios, a.name)
     else:
         bench.report(a.id)
 
@@ -160,6 +166,7 @@ def main() -> None:
     b1 = bsub.add_parser("new")
     b1.add_argument("--per-scenario", type=int, default=3)
     b1.add_argument("--seed", type=int, default=7)
+    b1.add_argument("scenarios", nargs="*", help="default: every paging scenario (9.3 uses a subset)")
     b2 = bsub.add_parser("run")
     b2.add_argument("id")
     b2.add_argument("--max-runs", type=int, default=12)
@@ -167,6 +174,10 @@ def main() -> None:
     b2.add_argument("--remediate", choices=["observe", "approve", "auto"])
     b3 = bsub.add_parser("report")
     b3.add_argument("id")
+    b4 = bsub.add_parser("compare", help="step 9.3: agent versions on the same scenarios")
+    b4.add_argument("pairs", nargs="+", help="label=bench_id, in order (v1 first)")
+    b4.add_argument("--scenarios", nargs="*")
+    b4.add_argument("--name", default="ablation")
     bn.set_defaults(fn=cmd_bench)
     rs = sub.add_parser("rescore", help="re-apply the current fingerprint to a saved repro batch")
     rs.add_argument("file")

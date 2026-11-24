@@ -397,3 +397,64 @@ def report(bench_id: str, log=print) -> Path:
     (out / "summary.json").write_text(json.dumps({"summary": sm, "rows": sc["rows"]}, indent=1, default=str))
     log(f"📄 {path}")
     return path
+
+
+# ---------- step 9.3: the same scenarios, different agent versions ----------
+def versions(sets: dict[str, list[dict]], labels: dict[str, str], scenarios: list[str]) -> list[dict]:
+    """Pure (tested): per agent version → accuracy with a Wilson interval, overall and per scenario."""
+    out = []
+    for bench_id, rs in sets.items():
+        rs = [r for r in rs if r["scenario"] in scenarios]
+        k, n = sum(bool(r["grade"]["both"]) for r in rs), len(rs)
+        lo, hi = wilson(k, n)
+        out.append({"label": labels[bench_id], "bench": bench_id, "k": k, "n": n,
+                    "pct": round(100 * k / n) if n else None, "ci": [round(100 * lo), round(100 * hi)],
+                    "prompts": sorted({r["agent"]["prompt_version"] for r in rs}),
+                    "per_scenario": {s: [sum(bool(r["grade"]["both"]) for r in rs if r["scenario"] == s),
+                                         sum(r["scenario"] == s for r in rs)] for s in scenarios}})
+    return out
+
+
+def compare(pairs: list[tuple[str, str]], scenarios: list[str] | None = None, name: str = "ablation", log=print) -> Path:
+    """`pairs` = [(label, bench_id), …] in order (v1, v2, …); only scenarios every bench ran are compared."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    with store.agent_results_collection() as ar:
+        sets = {b: list(ar.find({"bench.id": b})) for _, b in pairs}
+    common = set.intersection(*({r["scenario"] for r in rs} for rs in sets.values()))
+    scenarios = sorted(common & set(scenarios) if scenarios else common)
+    vs = versions(sets, {b: label for label, b in pairs}, scenarios)
+    out = REPO / "docs" / "bench" / name
+    out.mkdir(parents=True, exist_ok=True)
+
+    fig, ax = plt.subplots(figsize=(5.5, 3.4))
+    xs = range(len(vs))
+    ax.bar(xs, [v["pct"] or 0 for v in vs], yerr=[[(v["pct"] or 0) - v["ci"][0] for v in vs], [v["ci"][1] - (v["pct"] or 0) for v in vs]],
+           capsize=4, color=["#9aa5b1"] + ["#2a6fdb"] * (len(vs) - 1))
+    ax.set_xticks(list(xs), [f"{v['label']}\n{v['k']}/{v['n']}" for v in vs])
+    ax.set_ylim(0, 100); ax.set_ylabel("root cause right (%)")
+    ax.set_title("Agent versions on the same scenarios (95 % intervals)")
+    fig.tight_layout(); fig.savefig(out / "versions.png", dpi=150); plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(7.5, 0.45 * len(scenarios) + 1.2))
+    h = 0.8 / len(vs)
+    for j, v in enumerate(vs):
+        ax.barh([i + j * h for i in range(len(scenarios))],
+                [100 * v["per_scenario"][s][0] / max(1, v["per_scenario"][s][1]) for s in scenarios], h, label=v["label"])
+    ax.set_yticks([i + h * (len(vs) - 1) / 2 for i in range(len(scenarios))], scenarios, fontsize=8)
+    ax.set_xlim(0, 100); ax.set_xlabel("right (%)"); ax.legend(fontsize=8); ax.invert_yaxis()
+    fig.tight_layout(); fig.savefig(out / "per-scenario.png", dpi=150); plt.close(fig)
+
+    lines = [f"# Ablation: {' → '.join(v['label'] for v in vs)}", "",
+             f"Same {len(scenarios)} scenarios for every version: {', '.join(scenarios)}.", "",
+             "| version | prompt | right | 95 % interval |", "|---|---|---|---|"]
+    lines += [f"| {v['label']} | {', '.join(v['prompts'])} | {v['k']}/{v['n']} = **{v['pct']} %** | {v['ci'][0]}–{v['ci'][1]} % |" for v in vs]
+    lines += ["", "![versions](versions.png)", "![per scenario](per-scenario.png)", "",
+              "| scenario | " + " | ".join(v["label"] for v in vs) + " |", "|---|" + "---|" * len(vs)]
+    lines += [f"| {s} | " + " | ".join(f"{v['per_scenario'][s][0]}/{v['per_scenario'][s][1]}" for v in vs) + " |" for s in scenarios]
+    (out / "README.md").write_text("\n".join(lines) + "\n")
+    (out / "versions.json").write_text(json.dumps(vs, indent=1))
+    log(f"📄 {out / 'README.md'}")
+    return out / "README.md"
