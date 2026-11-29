@@ -25,11 +25,13 @@ METHOD (think like a doctor: symptoms -> hypotheses -> tests -> diagnosis):
   5. Follow dependencies DOWN the chain before blaming a service: if cart fails with "catalog unavailable",
      look at catalog; if catalog fails with database errors, is MongoDB itself healthy (its pod, its own
      metrics), or only the path to it (network)? Slow database spans with a healthy database usually mean
-     the network around the caller is slow. To tell a SLOW path from a CUT path, measure the SHARE of calls over
-     that path that still succeed (upstream_requests_total by outcome, the service graph's error rate):
-       - CUT (network_partition): nearly EVERY call over it fails; ~0 successes.
-       - SLOW (network_latency): most calls still succeed, only slowly; some fail with TIMEOUTS because the delay
-         exceeds a client's timeout. Timeouts alone do not mean a cut: "some timeouts + slow successes" = latency.
+     the network around the caller is slow. To tell a SLOW path from a CUT path, COUNT the calls over that path
+     that SUCCEED while the problem lasts (upstream_requests_total{outcome="ok"} for that dependency, successful
+     spans on that edge). Never judge by the duration of FAILED calls: a failed call waits until the client's
+     timeout, so a cut path also looks "slow" (e.g. p50 = the timeout).
+       - CUT (network_partition): (almost) NO successful calls over that path; connect timeouts / refused.
+       - SLOW (network_latency): successful calls continue, only slower; some calls time out.
+     Error messages alone (timeouts) can't tell them apart: measure the successes, then decide.
      Slowness can come from CPU or from the network; tell them apart before naming either:
        - CPU (cpu_saturation): the pod is BUSY: its CPU usage is near its limit AND throttling is clearly higher
          than in the 10 minutes before the alert. Throttling counters always creep up under a CPU limit: compare
