@@ -100,7 +100,7 @@ Run the agent on the SRE-Bench scenarios many times and produce a report: root-c
 - **Repair: the honest number is small.** 8 automatic actions completed, but **7 followed a wrong diagnosis** (a CPU guess → scale +1, which fixes no network delay). The guard allowed them because scale-up is low-risk, so no harm was done, but only **1** was a real fix (CPU on gateway → scale, MTTR 198 s). Bad releases were diagnosed 6/6 but their rollbacks waited for approval (re-used ReplicaSets look like rollbacks) → "pending", not repaired. 22 escalations went to a human, as designed for network faults.
 - **Same code, very different batches:** 5/14 → 7/10 → 9/12. Batch 1 ran on an overloaded Mac, with the scale-up drift before the reset existed. The prompt and code never changed (`f281f78cffa2`, commit 1345434, clean). This is why the intervals matter, and why conditions belong in the report.
 
-> **Commit ids (2026-11-29):** history was rewritten so every commit is authored by Tirth Chaudhari (Dr-Tee-01). Commit ids in this repo changed; results stored in `sre_bench` keep the ids they were run with: `1409c1740afd` = today's `1345434` (v1 bench), `eb6938198c81` = `4d0fea2` (v2 bench, journal 036).
+> **Commit ids (2026-11-29):** history was rewritten so every commit is authored by Tirth Chaudhari (Dr-Tee-01). Commit ids in this repo changed; results stored in `sre_bench` keep the ids they were run with: `1409c1740afd` = today's `1345434` (v1 bench), `eb6938198c81` = `170ee13` (v2 bench, journal 036).
 
 ## 💥 What broke and how we fixed it
 | What broke | Why | Fix |

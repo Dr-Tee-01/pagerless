@@ -7,7 +7,7 @@ description: >-
 type: application
 version: 0.1.0          # the chart's own version (bump on every chart change)
 appVersion: "0.9"       # Pagerless (step 9.x)
-home: https://github.com/
+home: https://github.com/Dr-Tee-01/pagerless
 keywords: [sre, aiops, kubernetes, observability, chaos-engineering]
 # The platform pieces, pinned to the versions k8s-up.sh uses. Each can be switched off (<name>.enabled).
 # Their CRDs live in each chart's crds/ folder, which Helm installs before any template.

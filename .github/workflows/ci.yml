@@ -37,6 +37,7 @@ jobs:
   e2e:
     name: Mini-benchmark (kind + helm install + chaos scenario + agent)
     needs: [unit, chart]
+    if: github.event_name != 'push'   # PRs and manual runs: ~25 min of cluster; pushes to main run unit + chart
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
