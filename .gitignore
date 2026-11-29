@@ -35,3 +35,4 @@ bench/results/
 
 # Agent investigation reports (step 4.3): local output
 pagerless/reports/
+charts/pagerless/charts/*.tgz

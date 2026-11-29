@@ -28,7 +28,7 @@ Build a tiny FastAPI service, run it on the Mac, package it as a **multi-stage, 
 git init -b main                                 # new repo in the permanent folder (.git wasn't copied)
 git add . && git commit -m "Step 0.1: ..."      # first commit (1592576)
 git config --global user.name / user.email       # real identity
-git commit --amend --reset-author --no-edit      # rewrite commit with new identity → new ID 7651838
+git commit --amend --reset-author --no-edit      # rewrite commit with new identity → new ID c3715b7
 git switch -c step/0.2-docker                    # branch for this step
 
 # --- the service, without Docker ---
@@ -99,7 +99,7 @@ curl localhost:8002/info   # {"version":"0.2"}
 - **Cache surprise:** this build reran `COPY pyproject.toml uv.lock` and `uv sync` (2.4 s), although we only touched code. The reason: **`uv.lock` had changed** from the httpx → httpx2 swap. Docker compares file **contents**, not meaning: httpx2 is a dev dependency that isn't even installed (`--no-dev`), but the changed file still invalidates the layer and every later step in that stage.
 - Build context was only **157 kB** thanks to `.dockerignore` (no `.venv/`).
 - Build output extras: `docker/dockerfile:1` = the Dockerfile parser version; *attestation manifest* = build provenance record; *manifest list* = multi-architecture index.
-- Committed on the branch: `6ac05d8`.
+- Committed on the branch: `a82b54f`.
 
 ## 💥 What broke and how we fixed it
 | Problem | Cause | Fix |

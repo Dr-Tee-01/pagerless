@@ -20,7 +20,7 @@
 ## How it works
 - **Repository (repo):** the hidden **`.git/` folder** holds the entire history. `git init` creates it. Delete it and the history is gone (your files stay).
 - **Commit:** a snapshot of the staged files plus metadata: author, date, message, and a pointer to the previous commit (its *parent*). The very first commit has no parent and is called the **root commit**.
-- **Commit ID (hash):** a 40-character fingerprint calculated from the commit's *contents*, usually shown shortened (e.g. `7651838`). Change anything about the commit (even the author) and the ID changes.
+- **Commit ID (hash):** a 40-character fingerprint calculated from the commit's *contents*, usually shown shortened (e.g. `c3715b7`). Change anything about the commit (even the author) and the ID changes.
 - **Branch:** a movable label pointing at a commit. `main` is the main line of history. A new branch (`step/0.2-docker`) lets you commit freely, then **merge** back into `main` when the work is finished.
 - **HEAD:** git's "you are here" pointer, normally pointing at the current branch (`HEAD -> main`).
 - **Identity:** every commit records the author's name and email (`git config --global user.name/user.email`). **GitHub links commits to your profile by email**, so a wrong email means your commits don't appear on your profile.
@@ -39,7 +39,7 @@
 | `Your name and email address were configured automatically` | Git guessed your identity from your Mac's username and hostname; set it properly |
 
 ### Amend: replacing the last commit
-`git commit --amend` doesn't edit a commit; it creates a **new commit that replaces it**. We saw this happen: after `--amend --reset-author`, the ID changed from `1592576` to `7651838`.
+`git commit --amend` doesn't edit a commit; it creates a **new commit that replaces it**. We saw this happen: after `--amend --reset-author`, the ID changed from `1592576` to `c3715b7`.
 **Rule:** only amend commits you haven't pushed or shared yet. Anyone who already has the old commit would now be out of sync.
 
 ## How Pagerless uses it

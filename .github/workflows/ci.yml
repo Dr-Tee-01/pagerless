@@ -1,0 +1,53 @@
+# CI (step 10.2): every job is a call to scripts/ci.sh, so anything that fails here can be re-run on a laptop.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Tests (all projects)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: ./scripts/ci.sh unit
+
+  chart:
+    name: Helm chart (no drift, lint, render)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - uses: azure/setup-kubectl@v4        # build.py renders k8s/ with `kubectl kustomize`
+      - run: ./scripts/ci.sh chart
+
+  e2e:
+    name: Mini-benchmark (kind + helm install + chaos scenario + agent)
+    needs: [unit, chart]
+    if: github.event_name != 'push'   # PRs and manual runs: ~25 min of cluster; pushes to main run unit + chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: azure/setup-helm@v4
+      - uses: azure/setup-kubectl@v4
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true                # ci.sh creates the cluster from k8s/kind-cluster.yaml
+      - run: ./scripts/ci.sh e2e
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # optional: without it the agent step is skipped

@@ -1,0 +1,15 @@
+Pagerless {{ .Chart.AppVersion }} is installing (release {{ .Release.Name }}, platform in namespace {{ .Release.Namespace }}).
+
+Everything takes ~5-10 minutes to become ready (Kafka is the slowest). Watch it:
+  kubectl get pods -A | grep -vE "Running|Completed"
+
+On a kind cluster made from k8s/kind-cluster.yaml:
+  ShopVerse:   http://localhost:8007/status
+  Grafana:     http://localhost:8008/d/shopverse   (view without login)
+  Prometheus:  http://localhost:8009
+
+Grafana admin password (only if you need to edit):
+  kubectl -n {{ .Release.Namespace }} get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
+
+Then investigate an incident:
+  cd pagerless && uv run python -m pagerless.agent "gateway 5xx error rate above 5% for the last minute"
