@@ -79,10 +79,10 @@ def test_bad_deploy_is_well_formed(scenario):
 
 
 def test_bad_releases_are_the_ones_k8s_up_builds():
-    """Every bad image a scenario uses is built and loaded by scripts/k8s-up.sh."""
+    """Every bad image a scenario uses is built and loaded by scripts/build-images.sh (used by k8s-up.sh)."""
     import pathlib
 
-    script = (pathlib.Path(__file__).parents[3] / "scripts" / "k8s-up.sh").read_text()
+    script = (pathlib.Path(__file__).parents[3] / "scripts" / "build-images.sh").read_text()
     built = re.search(r'BAD_RELEASES="([^"]+)"', script).group(1).split()
     tags = {r.split(":")[0] for r in built}
     assert {d.image.rsplit(":", 1)[1] for d in DEPLOYS.values()} == tags
