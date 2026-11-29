@@ -10,7 +10,7 @@
 # e2e makes its own kind cluster (CLUSTER, default pagerless-ci) with the usual host ports 8007-8009:
 # on the Mac, stop the main cluster's nodes first (docker stop pagerless-control-plane pagerless-worker
 # pagerless-worker2), and delete the CI cluster afterwards (kind delete cluster --name pagerless-ci).
-set -euo pipefail
+set -Eeuo pipefail   # -E: the ERR trap also fires inside functions
 cd "$(dirname "$0")/.."
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -38,8 +38,23 @@ chart() {
   echo "rendered objects: $(helm template pagerless charts/pagerless -n observability | grep -c '^kind:')"
 }
 
+# When something in the cluster isn't ready: show which pods, why (events), and their last log lines.
+diagnose() {
+  step "DIAGNOSTICS: pods that are not ready"
+  kubectl get pods -A -o wide | awk 'NR==1 {print; next} {split($3,r,"/")} $4 != "Completed" && (r[1] != r[2] || $4 != "Running")' || true
+  for p in $(kubectl get pods -A --no-headers | awk '{split($3,r,"/")} $4 != "Completed" && (r[1] != r[2] || $4 != "Running") {print $1"/"$2}' | head -8); do
+    step "describe + logs: $p"
+    kubectl -n "${p%%/*}" describe pod "${p#*/}" | sed -n '/^Conditions:/,$p' | tail -25 || true
+    kubectl -n "${p%%/*}" logs "${p#*/}" --all-containers --tail=30 2>&1 | tail -30 || true
+    kubectl -n "${p%%/*}" logs "${p#*/}" --all-containers --previous --tail=15 2>/dev/null | tail -15 || true
+  done
+  step "node capacity"
+  kubectl describe nodes | grep -A6 "Allocated resources" || true
+}
+
 e2e() {
   local cluster=${CLUSTER:-pagerless-ci}
+  trap 'diagnose' ERR
   step "fresh kind cluster $cluster"
   kind get clusters 2>/dev/null | grep -qx "$cluster" || kind create cluster --name "$cluster" --config k8s/kind-cluster.yaml
   kubectl config use-context "kind-$cluster" >/dev/null
