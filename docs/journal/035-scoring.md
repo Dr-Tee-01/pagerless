@@ -59,7 +59,7 @@ Run the agent on the SRE-Bench scenarios many times and produce a report: root-c
 |---|---|---|---|
 | 16 | `docker info` → down; `orb start` (user's OK) | OrbStack had stopped | cluster back in ~60 s; other projects' containers stayed stopped |
 | 17 | `kubectl -n shop rollout history deploy/cart` | New ReplicaSets since last time? | Only the bench's own decoys (same-image restarts) |
-| 18 | `git worktree prune`; `git worktree add --detach …/wt-bench HEAD`; `ln -s …/.env`; `uv sync` | The scratchpad worktree had been wiped | clean worktree at 1409c17 |
+| 18 | `git worktree prune`; `git worktree add --detach …/wt-bench HEAD`; `ln -s …/.env`; `uv sync` | The scratchpad worktree had been wiped | clean worktree at 1345434 |
 | 19 | `bench run … --max-runs 12` 17:49 | | run 25 (no fault) answered "network partition, CoreDNS?": the cluster had restarted **4 min earlier**, and its probe failures were in the agent's look-back window. Graded ❌ (rules don't change mid-exam), flagged |
 | 20 | — | The Mac restarted overnight | run 29 cut off (not counted); OrbStack down again, scratchpad wiped again |
 | 21 | `orb start`; `pmset -g ps` → "No adapter attached"; wait 15 min of quiet; `bench run … --max-runs 8` | | runs 29–31; calm gate waited ~45 min while **ffmpeg** (another project) held load 15 |
@@ -98,7 +98,9 @@ Run the agent on the SRE-Bench scenarios many times and produce a report: root-c
 - **Where it's weak, consistently:** it finds the right *service* but confuses *kinds of slowness*: delay-cart → "partition" 3/3; delay-catalog → "CPU" 4 times out of 6. That's a pattern, not noise → the first 9.3 experiment.
 - **Detection** (9 runs still inside the kept telemetry): the correlator's top suspect is right 7/9, top-3 8/9; MTTD under one detector slot (30–60 s). The log-pattern detector also flags bursts of *successful* requests (more shoppers ≠ a fault): an open issue.
 - **Repair: the honest number is small.** 8 automatic actions completed, but **7 followed a wrong diagnosis** (a CPU guess → scale +1, which fixes no network delay). The guard allowed them because scale-up is low-risk, so no harm was done, but only **1** was a real fix (CPU on gateway → scale, MTTR 198 s). Bad releases were diagnosed 6/6 but their rollbacks waited for approval (re-used ReplicaSets look like rollbacks) → "pending", not repaired. 22 escalations went to a human, as designed for network faults.
-- **Same code, very different batches:** 5/14 → 7/10 → 9/12. Batch 1 ran on an overloaded Mac, with the scale-up drift before the reset existed. The prompt and code never changed (`f281f78cffa2`, commit 1409c17, clean). This is why the intervals matter, and why conditions belong in the report.
+- **Same code, very different batches:** 5/14 → 7/10 → 9/12. Batch 1 ran on an overloaded Mac, with the scale-up drift before the reset existed. The prompt and code never changed (`f281f78cffa2`, commit 1345434, clean). This is why the intervals matter, and why conditions belong in the report.
+
+> **Commit ids (2026-11-29):** history was rewritten so every commit is authored by Tirth Chaudhari (Dr-Tee-01). Commit ids in this repo changed; results stored in `sre_bench` keep the ids they were run with: `1409c1740afd` = today's `1345434` (v1 bench), `eb6938198c81` = `4d0fea2` (v2 bench, journal 036).
 
 ## 💥 What broke and how we fixed it
 | What broke | Why | Fix |

@@ -451,7 +451,7 @@ Don't edit `pagerless/src` while an eval runs: each run starts the agent fresh f
 
 Run (or re-run) an eval on an exact commit, away from uncommitted edits:
 ```bash
-git worktree add --detach <scratchpad>/wt-eval cbaebde        # a second, clean checkout of one commit (from the repo root)
+git worktree add --detach <scratchpad>/wt-eval 952d7c2        # a second, clean checkout of one commit (from the repo root)
 ln -s "$PWD/.env" <scratchpad>/wt-eval/.env                   # the agent's settings, without copying the key
 cd <scratchpad>/wt-eval/chaos/runner && PYTHONPATH=$PWD uv run python -u <script.py>   # a script outside the project needs the project on PYTHONPATH
 git worktree remove --force <scratchpad>/wt-eval              # afterwards (from the repo root; --force: it holds an untracked .venv and the .env link)
