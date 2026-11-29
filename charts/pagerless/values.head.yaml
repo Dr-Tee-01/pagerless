@@ -1,0 +1,21 @@
+# Pagerless chart settings (step 10.1). Install into the namespace "observability":
+#   helm install pagerless charts/pagerless -n observability --create-namespace
+# Our own parts keep their namespaces (shop, kafka, pagerless, loadgen); the platform charts run in the
+# release namespace (in the k8s-up.sh install, Chaos Mesh and Strimzi have namespaces of their own).
+
+shop:
+  enabled: true        # ShopVerse: catalog, cart, gateway, orders, payment, notifier, MongoDB, Redis, seed job
+pagerless:
+  enabled: true        # the agent's read-only identity + the remediator's fenced write identity and policies
+kafka:
+  enabled: true        # the Kafka cluster (Strimzi), app and telemetry topics, client pod; needs strimzi-kafka-operator
+dashboards:
+  enabled: true        # PodMonitor for the shop + the ShopVerse Grafana dashboard; needs kube-prometheus-stack
+loadgen:
+  enabled: true        # fake shoppers (pause: kubectl -n loadgen scale deploy/loadgen --replicas=0)
+
+# Passwords for MongoDB, Redis and Grafana: random, made on the first install, kept on upgrades
+# (read back with `lookup`) and kept on uninstall (data on disk was initialised with them). Never in git.
+# create: false = they already exist (made by scripts/k8s-secrets.sh).
+secrets:
+  create: true

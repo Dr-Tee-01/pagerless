@@ -1,0 +1,6 @@
+# Not part of the packaged chart
+build.py
+values.head.yaml
+__pycache__/
+*.pyc
+.DS_Store
