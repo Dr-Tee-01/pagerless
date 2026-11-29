@@ -48,6 +48,9 @@ jobs:
       - uses: helm/kind-action@v1
         with:
           install_only: true                # ci.sh creates the cluster from k8s/kind-cluster.yaml
+      # kind on Linux: the default inotify limits are too low for a cluster this size
+      # (Chaos Mesh's controller crashed with "too many open files"; kind's known-issues fix)
+      - run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
       - run: ./scripts/ci.sh e2e
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # optional: without it the agent step is skipped
