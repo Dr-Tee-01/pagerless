@@ -62,7 +62,7 @@ for img in $IMAGES; do
     # public multi-platform images: `kind load docker-image` fails with "content digest ... not found"
     # (the Mac only has one platform's layers). Export just this platform, then load the archive.
     docker image inspect "$img" >/dev/null 2>&1 || docker pull --quiet "$img"
-    archive="$(mktemp -t pagerless-image).tar"
+    archive="$(mktemp "${TMPDIR:-/tmp}/pagerless-image.XXXXXX").tar"   # portable: GNU mktemp needs X's
     docker save --platform "$PLATFORM" "$img" -o "$archive"
     kind load image-archive "$archive" --name "$CLUSTER" --nodes "$WORKERS" >/dev/null
     rm -f -- "$archive"
