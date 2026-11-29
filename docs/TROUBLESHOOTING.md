@@ -198,3 +198,9 @@ Every error we hit, why it happened, and the fix. Search this file first when so
 | 2026-11-24 | 9.2 | Report: MTTD missing for runs 1–24 | Prometheus/Loki/Tempo keep 48 h; the bench took 5 days | Correlate per run inside the kept telemetry; "not measured", not missed |
 | 2026-11-24 | 9.2 | `ValueError: Expected 2D array, got 1D array` in the correlator | Isolation Forest had no training rows (the Mac slept the 8 h before) | That window = not measured |
 | 2026-11-24 | 9.2 | MTTR looked good over 8 fixes | 7 actions followed a wrong diagnosis | MTTR only after a right diagnosis |
+| 2026-11-24 | 9.3 | v2 called a cut path (partition) "latency" twice | The new rule "timeouts alone don't mean a cut" was followed, but the success share wasn't measured; a cut also looks slow (calls hang until the timeout) | v3: count only SUCCESSFUL calls on the path; ignore the duration of failed calls; ConnectTimeout = cut |
+| 2026-11-24 | 9.3 | First v2 run called a delay `bad_deploy` | The previous bench's cleanup rollback (12 min earlier) shows as a new image | Known; v3 candidate "rollback to a known-good image = a fix" (one change per version) |
+| 2026-11-29 | 10.1 | `helm pull` ×6: "chart … not found" | zsh doesn't word-split `$c` in `set -- $c` | One explicit command per chart |
+| 2026-11-29 | 10.2 | `AttributeError: 'NoneType' object has no attribute 'group'` in a runner test | `BAD_RELEASES` moved from k8s-up.sh to build-images.sh | Test reads build-images.sh (caught by `ci.sh unit`) |
+| 2026-11-29 | 10.3 | `'ToolAnnotations' object has no attribute 'readOnlyHint'` | mcp 2.x: snake_case attributes on results (`read_only_hint`, `is_error`) | Use the SDK's attribute names |
+| 2026-11-29 | 10.4 | `git push`: Host key verification failed | `gh repo create` added an SSH remote; github.com's SSH key isn't trusted on this Mac | `git remote set-url origin https://…` + `git -c credential.helper='!gh auth git-credential' push …` |
