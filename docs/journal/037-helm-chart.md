@@ -46,7 +46,7 @@ One Helm chart installs everything. Done when: `helm install pagerless` on a fre
 | 12 | `helm template … --show-only templates/<t>.yaml \| kubectl apply --dry-run=server -f -` ×5 (Secrets left out) | Validate against the LIVE API server, change nothing | shop 20, pagerless 17, kafka 12, dashboards 2, loadgen 2: **all 53 accepted** |
 | 13 | `… --show-only templates/shop.yaml \| grep -A6 "kind: Job"` | Seed hook present? | `helm.sh/hook: post-install,post-upgrade` |
 | 14 | `python3 charts/pagerless/build.py --check` | Drift check | chart up to date |
-| 15 | FRESH_CLUSTER_RESULT | | |
+| 15 | `gh workflow run ci.yml --ref main` → e2e on a GitHub runner (journal 038) | Fresh cluster, from nothing | 1st: `mktemp: too few X's` (macOS-only form) → portable mktemp; 2nd: install timed out, Chaos Mesh controller `CrashLoopBackOff`; diagnostics showed **"too many open files"** (Linux inotify limits too low for kind) → raise `fs.inotify.*`; 3rd: **`STATUS: deployed`, shop `{"catalog":"ready","cart":"ready"}`, pod-kill-catalog injected and recovered in 76 s: done** |
 
 ## 👀 What we observed, and what it means
 - **One source of truth.** The chart is *generated* from `k8s/`, so the kustomize install (k8s-up.sh) and the Helm install can't drift; CI fails if someone edits one and forgets the other.
@@ -57,6 +57,8 @@ One Helm chart installs everything. Done when: `helm install pagerless` on a fre
 | What broke | Why | Fix |
 |---|---|---|
 | `helm pull` ×6: "chart … not found" | zsh doesn't word-split `$c` (`set -- $c` got one argument) | One explicit `helm pull` per chart |
+| Fresh-cluster install on Linux: `mktemp: too few X's in template` | `mktemp -t name` is macOS-only | `mktemp "${TMPDIR:-/tmp}/name.XXXXXX"` (works on both) |
+| Fresh-cluster install: `chaos-controller-manager` CrashLoopBackOff, "too many open files" | Default inotify limits on Linux are too low for a kind cluster this size | `sysctl fs.inotify.max_user_watches=524288 max_user_instances=512` before creating the cluster |
 | Runner test `test_bad_releases_are_the_ones_k8s_up_builds`: `'NoneType' object has no attribute 'group'` (found by `ci.sh unit`) | The bad-release list moved to build-images.sh | Test reads build-images.sh |
 
 ## 🤔 Decisions made

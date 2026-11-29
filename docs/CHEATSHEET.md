@@ -696,4 +696,7 @@ uv run python -m runner bench compare v1=<id> v2=<id> --scenarios <…> --name <
 git bundle create .git/<name>.bundle --all                        # backup of every branch before rewriting history
 git filter-branch --env-filter '…' --msg-filter '…' -- --branches  # rewrite authors / messages on every branch
 git -c credential.helper='!gh auth git-credential' push origin main # push over HTTPS with the gh login
+gh workflow run ci.yml --repo Dr-Tee-01/pagerless --ref main      # run CI by hand (includes the e2e mini-benchmark)
+gh run view <id> --log --job <job-id> | sed -n '/DIAGNOSTICS/,$p'  # read ci.sh's failure diagnostics
+sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512   # kind on Linux ("too many open files")
 ```

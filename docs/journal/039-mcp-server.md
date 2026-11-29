@@ -37,7 +37,9 @@ Ask Claude "what's broken in my cluster?". Done when: works from Claude Desktop.
 | 5 | same | | **3 passed** |
 | 6 | stdio client: `StdioServerParameters(command="uv", args=["run","python","-m","pagerless.mcpserver"])`, `list_tools`, `call_tool("cluster_overview")` | **Live**, separate process, real cluster | 8 tools; overview 8,779 chars: every service's pods, gateway 5xx ratio and p95, events; `is_error: False` |
 | 7 | `uv run pytest -q` (all agent tests) | | 113 passed, 1 skipped |
-| 8 | CLAUDE_DESKTOP_RESULT | | |
+| 8 | (user's OK) back up `claude_desktop_config.json`; add `mcpServers.pagerless` (absolute uv path, `--directory <repo>/pagerless`, explicit PATH), other settings untouched | Connect Claude Desktop | valid JSON; keys kept |
+| 9 | stdio client with exactly that command, env and `cwd=/` | Start it the way Claude Desktop will | **failed**: `No module named pagerless.mcpserver.__main__`: the repo folder was on the 9.3 branch, which has no MCP server |
+| 10 | `git checkout main`; same test | The app runs whatever branch the folder is on: keep the folder on `main`, do branch work in worktrees | **8 tools; `get_pods catalog` answered from the live cluster**; then: restart Claude Desktop and ask "What's broken in my cluster?" |
 
 ## 👀 What we observed, and what it means
 - **One copy of every tool and filter**: the MCP server adds no tool code of its own except the overview, so the safety work from step 4.2 (no secrets, no exec, no chaos objects) applies automatically.
@@ -46,6 +48,7 @@ Ask Claude "what's broken in my cluster?". Done when: works from Claude Desktop.
 ## 💥 What broke and how we fixed it
 | What broke | Why | Fix |
 |---|---|---|
+| Claude Desktop's command: `No module named pagerless.mcpserver.__main__` | The repo folder was checked out on a branch without the server | Keep the repo folder on `main`; branch work in worktrees |
 | `'ToolAnnotations' object has no attribute 'readOnlyHint'` | mcp 2.x exposes snake_case attributes on results (`read_only_hint`, `is_error`); the wire format stays camelCase | Use the SDK's attribute names in tests |
 
 ## 🤔 Decisions made
