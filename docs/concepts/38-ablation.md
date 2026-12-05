@@ -18,6 +18,10 @@ An **ablation** compares versions of a system that differ in **exactly one** cha
 - **Same exam:** `bench new … <scenarios>` builds a seeded plan over the weak scenarios + controls; `bench compare v1=<id> v2=<id>` compares only scenarios both versions ran.
 - **One variable:** a second problem appeared during the v2 runs (a cleanup rollback read as a new release). It goes into v3, not v2.
 
+## What the real ablation showed (journal 036)
+- v1 → v2 on 7 scenarios: **43 % → 67 %**, delays 2/9 → 7/9, but the intervals overlap (24–63 vs 45–83): likely better, not proven.
+- The controls caught a side effect: v2 called real cuts "latency". v3 fixed the clear cuts (4/4) but missed one delay; v2 vs v3 is noise at n = 8.
+
 ## Common mistakes
 - Re-running only the scenarios you fixed: a rule that helps delays could make real partitions look like delays.
 - Changing two things at once.

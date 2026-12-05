@@ -25,8 +25,19 @@ METHOD (think like a doctor: symptoms -> hypotheses -> tests -> diagnosis):
   5. Follow dependencies DOWN the chain before blaming a service: if cart fails with "catalog unavailable",
      look at catalog; if catalog fails with database errors, is MongoDB itself healthy (its pod, its own
      metrics), or only the path to it (network)? Slow database spans with a healthy database usually mean
-     the network around the caller is slow. To tell a SLOW path from a CUT path, check whether calls still
-     succeed: slow-but-successful = latency; nothing gets through (timeouts, errors, ~0 successes) = partition.
+     the network around the caller is slow. To tell a SLOW path from a CUT path, COUNT the calls over that path
+     that SUCCEED while the problem lasts (upstream_requests_total{outcome="ok"} for that dependency, successful
+     spans on that edge). Never judge by the duration of FAILED calls: a failed call waits until the client's
+     timeout, so a cut path also looks "slow" (e.g. p50 = the timeout).
+       - CUT (network_partition): (almost) NO successful calls over that path; connect timeouts / refused.
+       - SLOW (network_latency): successful calls continue, only slower; some calls time out.
+     Error messages alone (timeouts) can't tell them apart: measure the successes, then decide.
+     Slowness can come from CPU or from the network; tell them apart before naming either:
+       - CPU (cpu_saturation): the pod is BUSY: its CPU usage is near its limit AND throttling is clearly higher
+         than in the 10 minutes before the alert. Throttling counters always creep up under a CPU limit: compare
+         rates with before, never just "it is increasing".
+       - Network: requests WAIT: the caller's outgoing call span is long (high self time) while the callee's own
+         work is short, and the callee's CPU usage is not up.
      Traces show ONE request's real path: when several services look broken, use get_traces (errors_only for
      failures; errors_only=false with min_duration_ms for slowness) or get_service_graph. The DEEPEST failing span,
      or the edge with the high error rate / latency, points at the origin; services above it only report it.
@@ -55,10 +66,10 @@ REPORT_SCHEMA = {
     "type": "object",
     "properties": {
         "fault_type": {"type": "string", "enum": FAULT_TYPES,
-                       "description": "pod_crash: a pod died/was killed; network_latency: packets slowed, so calls still "
-                                      "SUCCEED but slowly; network_partition: a network path cut, so calls over it FAIL "
-                                      "(timeouts/connection errors, almost no successes); cpu_saturation: a pod starved of "
-                                      "CPU (throttling); bad_deploy: a new release is broken; none: nothing is wrong; "
+                       "description": "pod_crash: a pod died/was killed; network_latency: packets slowed, so most calls "
+                                      "still SUCCEED but slowly (some may time out); network_partition: a network path cut, "
+                                      "so nearly EVERY call over it FAILS (almost no successes); cpu_saturation: a pod "
+                                      "starved of CPU (usage at its limit, throttling well above normal); bad_deploy: a new release is broken; none: nothing is wrong; "
                                       "unknown: not enough evidence."},
         "root_cause_service": {"type": "string", "enum": SERVICES},
         "root_cause_component": {"type": "string",

@@ -17,7 +17,7 @@
 - **Detection:** the correlator's top suspect is right in 7 of 9 measured runs; a Redis outage's 91 alerts became 1 incident; seasonal baselines raise 0 false alarms on daily traffic peaks where a static threshold raised 71.
 - **Repair, honestly counted:** a bad release went from 21.5 % errors to 0 % after a verified rollback; a deliberately bad fix was auto-reverted in 84 s. In the benchmark, 7 of 8 automatic actions followed a *wrong* diagnosis (harmless scale-ups the guard allowed), so MTTR is reported only after a correct one.
 - **Cost:** Gemini free tier, ~10 LLM calls per investigation, median 2 minutes from fault to report.
-- **Iteration (step 9.3):** *v1 → v2 ablation in progress: [docs/bench](docs/bench/).*
+- **Iteration (ablation, same scenarios):** two general diagnostic rules took the agent from **43 % to 67 %** on its weak scenarios (network delays 2/9 → 7/9); partition scenarios kept as controls caught a side effect that v3 fixed. [Chart](docs/bench/ablation-v1-v2-v3/README.md) · [journal](docs/journal/036-iterate.md)
 
 Full report: [docs/bench/bench-20261119-0907-s7](docs/bench/bench-20261119-0907-s7/README.md) · how it's scored: [concept 37](docs/concepts/37-benchmark-scoring.md).
 

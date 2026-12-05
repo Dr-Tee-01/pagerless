@@ -1,0 +1,98 @@
+[
+ {
+  "label": "v1",
+  "bench": "bench-20261119-0907-s7",
+  "k": 6,
+  "n": 12,
+  "pct": 50,
+  "ci": [
+   25,
+   75
+  ],
+  "prompts": [
+   "f281f78cffa2"
+  ],
+  "per_scenario": {
+   "delay-cart": [
+    0,
+    3
+   ],
+   "partition-cart-catalog": [
+    1,
+    3
+   ],
+   "partition-cart-redis": [
+    3,
+    3
+   ],
+   "partition-catalog-mongo": [
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "label": "v2",
+  "bench": "bench-20261124-0622-s11",
+  "k": 8,
+  "n": 12,
+  "pct": 67,
+  "ci": [
+   39,
+   86
+  ],
+  "prompts": [
+   "7873b4cb32ab"
+  ],
+  "per_scenario": {
+   "delay-cart": [
+    3,
+    3
+   ],
+   "partition-cart-catalog": [
+    0,
+    3
+   ],
+   "partition-cart-redis": [
+    2,
+    3
+   ],
+   "partition-catalog-mongo": [
+    3,
+    3
+   ]
+  }
+ },
+ {
+  "label": "v3",
+  "bench": "bench-20261205-0753-s13",
+  "k": 5,
+  "n": 8,
+  "pct": 62,
+  "ci": [
+   31,
+   86
+  ],
+  "prompts": [
+   "85b74f3ac2c4"
+  ],
+  "per_scenario": {
+   "delay-cart": [
+    1,
+    2
+   ],
+   "partition-cart-catalog": [
+    0,
+    2
+   ],
+   "partition-cart-redis": [
+    2,
+    2
+   ],
+   "partition-catalog-mongo": [
+    2,
+    2
+   ]
+  }
+ }
+]
