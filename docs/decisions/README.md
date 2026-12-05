@@ -40,6 +40,11 @@ An **ADR** is a short note recording *one* important decision: the situation, th
 | [0034](0034-verify-revert.md) | Verify & auto-revert: gateway health before/after, undo in the same lock, in-flight record, code playbook | Accepted |
 | [0035](0035-postmortems.md) | Postmortems: on every ended remediation, facts in code, one LLM call, fed to the KB | Accepted |
 | [0036](0036-sre-bench-scenarios.md) | SRE-Bench scenarios: 12 faults + decoys + negatives, fingerprinted | Accepted |
+| [0037](0037-sre-bench-scoring.md) | SRE-Bench scoring: 36 seeded runs, baselines, Wilson intervals, per-run correlation, MTTR after a right diagnosis | Accepted |
+| [0038](0038-ablation-v2.md) | 9.3 ablation: one general prompt change, same scenarios, partitions as controls | Accepted |
+| [0039](0039-helm-chart.md) | Helm chart generated from k8s/, platform charts as pinned dependencies | Accepted |
+| [0040](0040-ci.md) | CI: GitHub Actions calling scripts/ci.sh (unit, chart, e2e mini-benchmark) | Accepted |
+| [0041](0041-mcp-server.md) | MCP server: the agent's read-only tools, no remediation | Accepted |
 
 ## Template
 

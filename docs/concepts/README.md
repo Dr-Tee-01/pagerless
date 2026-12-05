@@ -42,6 +42,11 @@ Plain-English explainers, written the first time each concept comes up while bui
 | [34](34-closed-loop-remediation.md) | Closed-loop remediation: health before/after, settle time, thresholds, undo, stuck rollouts, crash-safe verification, playbooks | 8.3 |
 | [35](35-postmortems.md) | Blameless postmortems: facts from records, prose from a model, customer impact from metrics, KB admission | 8.4 |
 | [36](36-benchmark-design.md) | Benchmark design: coverage, red herrings, negative tests, reproducibility fingerprints | 9.1 |
+| [37](37-benchmark-scoring.md) | Scoring a benchmark: accuracy with intervals, baselines, MTTD/MTTR, measure only what still exists | 9.2 |
+| [38](38-ablation.md) | Ablation studies: one change, same exam, controls, intervals | 9.3 |
+| [39](39-helm-charts.md) | Helm charts: templates, values, pinned dependencies, CRD order, hooks, stable passwords | 10.1 |
+| [40](40-ci.md) | Continuous integration: jobs, runners, secrets, CI logic in a script you can run locally | 10.2 |
+| [41](41-mcp.md) | MCP: one plug between AI apps and tools; read-only by design | 10.3 |
 
 ## Coming up (in roadmap order)
 

@@ -451,7 +451,7 @@ Don't edit `pagerless/src` while an eval runs: each run starts the agent fresh f
 
 Run (or re-run) an eval on an exact commit, away from uncommitted edits:
 ```bash
-git worktree add --detach <scratchpad>/wt-eval cbaebde        # a second, clean checkout of one commit (from the repo root)
+git worktree add --detach <scratchpad>/wt-eval 952d7c2        # a second, clean checkout of one commit (from the repo root)
 ln -s "$PWD/.env" <scratchpad>/wt-eval/.env                   # the agent's settings, without copying the key
 cd <scratchpad>/wt-eval/chaos/runner && PYTHONPATH=$PWD uv run python -u <script.py>   # a script outside the project needs the project on PYTHONPATH
 git worktree remove --force <scratchpad>/wt-eval              # afterwards (from the repo root; --force: it holds an untracked .venv and the .env link)
@@ -680,3 +680,23 @@ pmset -g log | grep -E 'Entering Sleep|  Wake  '                        # did th
 curl -s localhost:8009/api/v1/query --data-urlencode 'query=count(up)' --data-urlencode time=<ISO>   # does Prometheus still have data at that time?
 ```
 
+## Phase 10: Helm chart, CI, MCP, publishing (steps 10.1–10.4)
+```bash
+python3 charts/pagerless/build.py [--check]                       # regenerate the chart from k8s/ (--check = drift test)
+helm dependency build charts/pagerless                            # fetch the 6 pinned platform charts (Chart.lock)
+helm lint charts/pagerless -n observability                       # static checks
+helm template pagerless charts/pagerless -n observability --show-only templates/shop.yaml | kubectl apply --dry-run=server -f -   # validate against the API server, change nothing
+CLUSTER=<name> ./scripts/build-images.sh                          # build + load our images into a kind cluster
+helm install pagerless charts/pagerless -n observability --create-namespace --wait --timeout 25m   # everything, one command
+./scripts/ci.sh unit|chart|e2e                                    # exactly what CI runs
+gh run watch <run-id> --repo Dr-Tee-01/pagerless --exit-status     # wait for a CI run
+cd pagerless && uv run python -m pagerless.mcpserver              # MCP server over stdio (Claude Desktop starts it; docs/mcp.md)
+uv run python -m runner bench new --per-scenario 3 --seed 11 <scenario …>   # a bench over a subset (ablation)
+uv run python -m runner bench compare v1=<id> v2=<id> --scenarios <…> --name <dir>   # versions side by side
+git bundle create .git/<name>.bundle --all                        # backup of every branch before rewriting history
+git filter-branch --env-filter '…' --msg-filter '…' -- --branches  # rewrite authors / messages on every branch
+git -c credential.helper='!gh auth git-credential' push origin main # push over HTTPS with the gh login
+gh workflow run ci.yml --repo Dr-Tee-01/pagerless --ref main      # run CI by hand (includes the e2e mini-benchmark)
+gh run view <id> --log --job <job-id> | sed -n '/DIAGNOSTICS/,$p'  # read ci.sh's failure diagnostics
+sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512   # kind on Linux ("too many open files")
+```
