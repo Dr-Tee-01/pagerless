@@ -18,7 +18,7 @@ Tick the box when a step is done and link its journal entry.
 | M3 ✅ | **🎯 MVP: AI explains what broke** (reached 2026-11-18, 7/10) | Inject a failure → the agent writes a correct root-cause report | 4 |
 | M4 ✅ | **Detects on its own** (reached 2026-11-18: 7/9 faults, 360 alerts → 9 incidents) | ML spots problems before thresholds fire; 50 alerts become 1 incident | 6 |
 | M5 ✅ | **Fixes itself, safely** (reached 2026-11-19: bad release → diagnosis → verified rollback; a bad fix auto-reverted in 84 s) | Agent rolls back / scales / restarts with guardrails, verifies, auto-reverts | 8 |
-| M6 | **Proven with numbers** | SRE-Bench: MTTD, MTTR, root-cause accuracy across 200 injected failures | 9 |
+| M6 ✅ | **Proven with numbers** (reached 2026-12-05: 36-run SRE-Bench, agent 58 % vs 25 % baselines; ablation v1 → v2 → v3) | SRE-Bench: MTTD, MTTR, root-cause accuracy across 200 injected failures | 9 |
 | M7 ✅ | **Portfolio-ready** (reached 2026-11-29: public repo, README with charts and architecture, write-up, green CI; demo video still to record) | README with charts, demo video, blog post | 10 |
 
 ---
@@ -107,7 +107,7 @@ Tick the box when a step is done and link its journal entry.
 |---|---|---|---|---|
 | ✅ | **9.1 Scenarios** | Test design, red herrings, negative tests | All 12 failure scenarios | Each scenario reproducible |
 | ✅ | **9.2 Scoring** → [journal](journal/035-scoring.md) · [report](bench/bench-20261119-0907-s7/README.md) | MTTD, MTTR, top-k accuracy, baselines | Benchmark runner + charts | Report generated for 36 runs (the 12 scenarios that page × 3; free tier over several days: user's choice 2026-11-19; was 200) |
-| 🟨 | **9.3 Iterate** | Ablation studies (what helped, by how much) | Agent v1 → v2 → v3 comparison | Chart showing accuracy improvements |
+| ✅ | **9.3 Iterate** → [journal](journal/036-iterate.md) · [chart](bench/ablation-v1-v2-v3/README.md) | Ablation studies (what helped, by how much) | Agent v1 → v2 → v3 comparison | Chart showing accuracy improvements |
 
 ## Phase 10 — Production polish & showcase *(weeks 13–14)* → **M7**
 

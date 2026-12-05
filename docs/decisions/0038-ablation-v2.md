@@ -16,3 +16,5 @@ SRE-Bench (journal 035) showed a consistent pattern: right service, wrong kind o
 ## Consequences
 - ⚠️ v1's runs are from other days and conditions (batch effects, journal 035); the interval absorbs some of it.
 - ⚠️ 21 runs: only large differences are conclusive.
+- ✅ Result (2026-12-05, journal 036): v1 9/21 = 43 % → v2 14/21 = 67 % on the 7 scenarios; v3 5/8 on its 4 (clear cuts 4/4). **v3 ships**: its slow/cut rule says how to measure (count successful calls), it keeps v2's CPU rule, and the v2–v3 difference is within noise.
+- ⚠️ partition-cart-catalog stays 0–1/3 in every version (debatable answer key).
